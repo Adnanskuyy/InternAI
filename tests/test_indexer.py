@@ -1,5 +1,6 @@
 import json
 import os
+import uuid
 from pathlib import Path
 
 import pytest
@@ -8,7 +9,7 @@ from qdrant_client import QdrantClient
 from app.adapters.bukhari import BukhariAdapter
 from app.adapters.factory import get_adapter
 from app.adapters.quran import QuranAdapter
-from app.indexing.indexer import make_raw_locator
+from app.indexing.indexer import make_point_id, make_raw_locator
 from app.models.document import NormalizedDocument
 from app.registry import enabled_sources, load_sources
 
@@ -37,6 +38,13 @@ def test_make_raw_locator_bukhari():
 def test_make_raw_locator_rejects_unknown():
     with pytest.raises(ValueError):
         make_raw_locator(_doc("kitab:x:y"), file="f.json")
+
+
+def test_make_point_id():
+    point_id = make_point_id("quran_id", "quran:2:183")
+    assert isinstance(point_id, uuid.UUID)
+    assert point_id == make_point_id("quran_id", "quran:2:183")
+    assert point_id != make_point_id("quran_en", "quran:2:183")
 
 
 def test_registry_load_and_enabled():

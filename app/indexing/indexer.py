@@ -1,14 +1,13 @@
-import json
 import re
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from qdrant_client import QdrantClient, models
 
 from app.adapters.factory import get_adapter
-from app.indexing.embedding import Embedder, passage_prefix
+from app.indexing.embedding import passage_prefix
 from app.indexing.normalizer import build_payload
 from app.models.document import NormalizedDocument
 
@@ -16,8 +15,8 @@ _QURAN_ID_RE = re.compile(r"^quran:(\d+):(\d+)$")
 _BUKHARI_ID_RE = re.compile(r"^bukhari:book-(\d+):row-(\d+)$")
 
 
-def make_point_id(source_key: str, source_id: str) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{source_key}:{source_id}"))
+def make_point_id(source_key: str, source_id: str) -> uuid.UUID:
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"{source_key}:{source_id}")
 
 
 def make_raw_locator(doc: NormalizedDocument, *, file: str) -> dict:

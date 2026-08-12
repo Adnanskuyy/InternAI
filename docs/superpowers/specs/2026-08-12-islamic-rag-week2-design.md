@@ -23,7 +23,7 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
 | Vector DB | Qdrant (Docker, self-host) | Pedoman-aligned; payload filters support §20 per-source retrieval |
 | Embedding model | `intfloat/multilingual-e5-base` (local, sentence-transformers) | Multilingual AR/ID/EN; 768-dim; free; offline |
 | Collection layout | ONE collection `islamic-sources` + `source_type` payload filter | §20 needs per-source `top_k` (quran 15, bukhari 20) — two filtered queries on one collection beat two collections; single source of truth for stats |
-| Point IDs | `source_id` string (e.g. `quran:2:183`, `bukhari:book-10:row-85`) | Unique by construction (§6, verified Week 1); idempotent upsert = safe rebuild |
+| Point IDs | `{source_key}:{source_id}` string (e.g. `quran_id:quran:2:183`, `bukhari:bukhari:book-10:row-85`) | **Collision catch:** §6 `source_id` is identical for quran_id and quran_en (`quran:2:183` from both files). Point id = registry `id` (source_key) + `:` + §6 source_id is unique across all sources; the payload still carries the §6-compliant `source_id` + `raw_locator.file` for citation/evidence |
 | Persistence | `data/processed/*.jsonl` optional `--dump` flag only | Normalized docs already stream; dump aids audit/evaluation, disabled by default (YAGNI) |
 | Docker | `docker-compose.yml` in repo root | One command brings up Qdrant with volume |
 
@@ -75,8 +75,9 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
      - quran: `{"file": <filename>, "surah_id": s, "verse_id": v}`
      - bukhari: `{"file": "bukhari_N.json", "row_no": r}`
   4. Embed `search_text` in batches (`passage:` prefix).
-  5. Upsert point: id = `source_id`, vector = embedding, payload = full
-     normalized fields + `raw_locator` (see payload contract).
+  5. Upsert point: id = `f"{source_key}:{doc.source_id}"`, vector = embedding,
+     payload = full normalized fields + `raw_locator` (see payload contract).
+     `source_key` = registry entry `id` (disambiguates quran_id vs quran_en).
   6. If `rebuild` (or collection missing), recreate collection first:
      `vector_size` from config, distance Cosine, `hnsw_config` default.
   7. Ensure payload index on `source_type` (keyword) for filtered retrieval.
@@ -88,6 +89,7 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
 
 ```json
 {
+  "source_key": "quran_id",
   "source_id": "quran:2:183",
   "source_type": "quran",
   "source_name": "Al-Quran",
@@ -129,6 +131,9 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
 
 ## Risks
 
+- **Collision handling:** quran_id and quran_en share §6 `source_id` values;
+  point ids use `{source_key}:{source_id}`. `source_key` also indexed as
+  keyword payload field for per-source filtering.
 - **Docker Desktop daemon must be running** for Qdrant (currently stopped —
   start before implementation).
 - Model download ~1.1 GB one-time; torch CPU ~2 GB. Local disk is fine.
@@ -139,7 +144,9 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
 
 - `docker compose up -d qdrant` works; health OK on `:6333`.
 - `build_index.py --rebuild` completes: 19,749 points, counts 6,236/6,236/7,277.
-- Payload round-trip verified by tests; `source_type` filter returns only
-  quran/bukhari respectively (per-source counts).
+- Payload round-trip verified by tests; `source_type`/`source_key` filter
+  returns only the matching source (per-source counts 6,236/6,236/7,277).
+- Point ids `{source_key}:{source_id}` unique across all 19,749 points
+  (quran_id vs quran_en verified).
 - `pytest` green (fast tests always; Qdrant tests run when daemon up).
 - Spec + plan committed; index build reproducible from clean state.

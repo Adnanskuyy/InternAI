@@ -1,0 +1,7 @@
+{
+  "url": "http://localhost:6333",
+  "collection": "islamic-sources",
+  "vector_size": 768,
+  "distance": "Cosine",
+  "embedding_model": "intfloat/multilingual-e5-base"
+}

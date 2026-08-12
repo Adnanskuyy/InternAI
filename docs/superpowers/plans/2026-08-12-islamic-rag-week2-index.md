@@ -909,7 +909,7 @@ print(p.payload['raw_locator'])
 "
 ```
 
-Expected: id `quran_id:quran:2:183`, reference `QS. Al-Baqarah [2]:183`, raw_locator `{'file': 'quran-uthmani-id.json', 'surah_id': 2, 'verse_id': 183}`.
+Expected: id is a UUID (deterministic `make_point_id('quran_id', 'quran:2:183')`), reference `QS. Al-Baqarah [2]:183`, raw_locator `{'file': 'quran-uthmani-id.json', 'surah_id': 2, 'verse_id': 183}`.
 
 - [ ] **Step 7: Full test suite**
 

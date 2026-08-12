@@ -23,7 +23,7 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
 | Vector DB | Qdrant (Docker, self-host) | Pedoman-aligned; payload filters support §20 per-source retrieval |
 | Embedding model | `intfloat/multilingual-e5-base` (local, sentence-transformers) | Multilingual AR/ID/EN; 768-dim; free; offline |
 | Collection layout | ONE collection `islamic-sources` + `source_type` payload filter | §20 needs per-source `top_k` (quran 15, bukhari 20) — two filtered queries on one collection beat two collections; single source of truth for stats |
-| Point IDs | `{source_key}:{source_id}` string (e.g. `quran_id:quran:2:183`, `bukhari:bukhari:book-10:row-85`) | **Collision catch:** §6 `source_id` is identical for quran_id and quran_en (`quran:2:183` from both files). Point id = registry `id` (source_key) + `:` + §6 source_id is unique across all sources; the payload still carries the §6-compliant `source_id` + `raw_locator.file` for citation/evidence |
+| Point IDs | deterministic UUID5 of `{source_key}:{source_id}` (e.g. uuid5 of `quran_id:quran:2:183`, `bukhari:bukhari:book-10:row-85`) | **Collision catch:** §6 `source_id` is identical for quran_id and quran_en (`quran:2:183` from both files). UUID5 input = registry `id` (source_key) + `:` + §6 source_id is unique across all sources; the payload still carries the §6-compliant `source_id` + `source_key` + `raw_locator.file` for citation/evidence. Qdrant >=1.13 rejects non-UUID string point ids, so the plan's original string format is replaced (user-approved 2026-08-12) |
 | Persistence | `data/processed/*.jsonl` optional `--dump` flag only | Normalized docs already stream; dump aids audit/evaluation, disabled by default (YAGNI) |
 | Docker | `docker-compose.yml` in repo root | One command brings up Qdrant with volume |
 
@@ -132,8 +132,10 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
 ## Risks
 
 - **Collision handling:** quran_id and quran_en share §6 `source_id` values;
-  point ids use `{source_key}:{source_id}`. `source_key` also indexed as
-  keyword payload field for per-source filtering.
+  point ids are deterministic UUID5 of `{source_key}:{source_id}` (Qdrant
+  >=1.13 rejects non-UUID string point ids; deviation user-approved
+  2026-08-12). `source_key` also indexed as keyword payload field for
+  per-source filtering.
 - **Docker Desktop daemon must be running** for Qdrant (currently stopped —
   start before implementation).
 - Model download ~1.1 GB one-time; torch CPU ~2 GB. Local disk is fine.
@@ -146,7 +148,7 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
 - `build_index.py --rebuild` completes: 19,749 points, counts 6,236/6,236/7,277.
 - Payload round-trip verified by tests; `source_type`/`source_key` filter
   returns only the matching source (per-source counts 6,236/6,236/7,277).
-- Point ids `{source_key}:{source_id}` unique across all 19,749 points
-  (quran_id vs quran_en verified).
+- Point ids (UUID5 of `{source_key}:{source_id}`) unique across all 19,749
+  points (quran_id vs quran_en verified).
 - `pytest` green (fast tests always; Qdrant tests run when daemon up).
 - Spec + plan committed; index build reproducible from clean state.

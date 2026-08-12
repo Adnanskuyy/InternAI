@@ -4,7 +4,7 @@
 
 **Goal:** Embed all 19,749 normalized documents (6,236 quran_id + 6,236 quran_en + 7,277 bukhari) into a Qdrant collection with a full payload contract, via a reproducible CLI.
 
-**Architecture:** Registry-driven indexer streams `NormalizedDocument`s from the Week 1 adapters, embeds `search_text` with `intfloat/multilingual-e5-base` (CUDA on the RTX 4050), and upserts into one Qdrant collection with point id `{source_key}:{source_id}`. E5 prefixes (`passage:`/`query:`) are mandatory for retrieval quality.
+**Architecture:** Registry-driven indexer streams `NormalizedDocument`s from the Week 1 adapters, embeds `search_text` with `intfloat/multilingual-e5-base` (CUDA on the RTX 4050), and upserts into one Qdrant collection with point id `make_point_id(source_key, source_id)` (deterministic UUID5 — Qdrant >=1.13 rejects non-UUID string ids). E5 prefixes (`passage:`/`query:`) are mandatory for retrieval quality.
 
 **Tech Stack:** Python 3.13 (uv), Qdrant (Docker), qdrant-client, sentence-transformers, torch (CUDA 12.8 wheels), pydantic v2, pytest.
 
@@ -15,7 +15,7 @@
 - `source_truth/` is READ-ONLY — never write, rename, or convert raw files.
 - E5 prefixes: passages `"passage: {text}"`, queries `"query: {text}"` — helper functions in `app/indexing/embedding.py`.
 - Embedding model id: `intfloat/multilingual-e5-base`; vector size 768; distance Cosine; normalize embeddings (L2 unit).
-- Point id format: `f"{source_key}:{doc.source_id}"` — REQUIRED to disambiguate quran_id vs quran_en (both produce §6 source_id `quran:2:183`). Payload `source_id` keeps the §6 value.
+- Point id format: deterministic UUID5 via `make_point_id(source_key, source_id)` (Qdrant >=1.13 rejects non-UUID string point ids — verified 400 on 1.19.0; deviation user-approved 2026-08-12). Still REQUIRED to disambiguate quran_id vs quran_en (both produce §6 source_id `quran:2:183`): `source_key` is part of the UUID input AND a payload field with a keyword index. Payload `source_id` keeps the §6 value.
 - Expected totals: quran_id 6,236; quran_en 6,236; bukhari 7,277; TOTAL 19,749.
 - Registry: `config/sources.json` (ids: quran_id, quran_en, bukhari, fathul_qarib, fathul_muin; first three enabled).
 - Qdrant config file: `config/qdrant.json`. Compose file: `docker-compose.yml`.
@@ -452,13 +452,14 @@ git commit -m "feat: payload builder for Qdrant index (normalizer)"
 - Consumes: `app.adapters.factory.get_adapter(entry: dict, book_file_no: int = 0)`; `app.registry.load_sources(path: Path) -> list[dict]` and `app.registry.enabled_sources(path: Path) -> list[dict]` (raw registry dicts, enabled filtered); `build_payload` (Task 4); `Embedder`, `passage_prefix` (Task 3); `NormalizedDocument`; `QdrantClient` from qdrant-client.
 - Produces (used by Task 6):
   - `@dataclass IndexStats`: `counts: dict[str, int]` keyed by source_key; `total: int`.
+  - `make_point_id(source_key: str, source_id: str) -> uuid.UUID` — deterministic `uuid.uuid5(NAMESPACE, f"{source_key}:{source_id}")`. Qdrant >=1.13 rejects non-UUID string point ids (verified 400 on Qdrant 1.19.0), so all point ids go through this. Disambiguation preserved because `source_key` is part of the UUID input.
   - `make_raw_locator(doc: NormalizedDocument, *, file: str) -> dict`:
     - quran source_id `quran:S:V` → `{"file": file, "surah_id": int(S), "verse_id": int(V)}`
     - bukhari source_id `bukhari:book-N:row-M` → `{"file": file, "row_no": int(M)}`
     - anything else → `ValueError`
   - `class Indexer`: `__init__(self, client: QdrantClient, *, collection: str, vector_size: int, distance: str = "Cosine")`
     - `ensure_collection(self, *, rebuild: bool = False) -> None` — create/recreate with `models.VectorParams(size=vector_size, distance=models.Distance.COSINE)`; after creation, `create_payload_index("source_type", field_schema=models.PayloadSchemaType.KEYWORD)` and `create_payload_index("source_key", ...)` (suppress `ValueError` if already exists).
-    - `build(self, sources: list[dict], embedder: Embedder, *, rebuild: bool = False, batch_size: int = 32, progress=None) -> IndexStats` — `progress(source_key: str, done: int, total: int) -> None` callback after each batch. Runs `validate_raw` per file (raises `RuntimeError` listing all validation errors), streams `iter_documents`, embeds `passage_prefix(doc.search_text)` in batches, upserts `models.PointStruct(id=f"{source_key}:{doc.source_id}", vector=vector, payload=build_payload(doc, source_key, raw_locator))`, then verifies `client.count(collection, exact=True) == expected total` and returns stats.
+    - `build(self, sources: list[dict], embedder: Embedder, *, rebuild: bool = False, batch_size: int = 32, progress=None) -> IndexStats` — `progress(source_key: str, done: int, total: int) -> None` callback after each batch. Runs `validate_raw` per file (raises `RuntimeError` listing all validation errors), streams `iter_documents`, embeds `passage_prefix(doc.search_text)` in batches, upserts `models.PointStruct(id=make_point_id(source_key, doc.source_id), vector=vector, payload=build_payload(doc, source_key, raw_locator))`, then verifies `client.count(collection, exact=True) == expected total` and returns stats.
     - `count(self) -> int` — `client.count(collection, exact=True).count`.
 
 **Step 1: Write the failing test** — `tests/test_indexer.py` (unit part: locator + factory + registry)
@@ -649,7 +650,7 @@ class Indexer:
                 payload = build_payload(doc, source_key, make_raw_locator(doc, file=file))
                 self.client.upsert(
                     collection_name=self.collection,
-                    points=[models.PointStruct(id=f"{source_key}:{doc.source_id}", vector=vector, payload=payload)],
+                    points=[models.PointStruct(id=make_point_id(source_key, doc.source_id), vector=vector, payload=payload)],
                 )
                 done += 1
                 if progress:
@@ -737,8 +738,8 @@ def test_indexer_roundtrip_and_filters():
         "search_text": "x", "metadata": {"surah_id": 1},
         "raw_locator": {"file": "quran-uthmani-id.json", "surah_id": 1, "verse_id": 1},
     }
-    client.upsert("test-islamic-sources", [models.PointStruct(id="quran_id:quran:1:1", vector=[0.0] * 768, payload=payload)])
-    fetched = client.retrieve("test-islamic-sources", ids=["quran_id:quran:1:1"], with_payload=True)[0]
+    client.upsert("test-islamic-sources", [models.PointStruct(id=make_point_id("quran_id", "quran:1:1"), vector=[0.0] * 768, payload=payload)])
+    fetched = client.retrieve("test-islamic-sources", ids=[make_point_id("quran_id", "quran:1:1")], with_payload=True)[0]
     assert fetched.payload == payload
     cnt = client.count("test-islamic-sources", count_filter=models.Filter(
         must=[models.FieldCondition(key="source_key", match=models.MatchValue(value="quran_id"))]
@@ -901,7 +902,7 @@ Expected: `points: 19749`, dim `768`, and counts 6236 / 6236 / 7277.
 uv run python -c "
 from qdrant_client import QdrantClient
 c = QdrantClient(url='http://localhost:6333')
-p = c.retrieve('islamic-sources', ids=['quran_id:quran:2:183'], with_payload=True)[0]
+p = c.retrieve('islamic-sources', ids=[str(make_point_id('quran_id', 'quran:2:183'))], with_payload=True)[0]
 print(p.id)
 print(p.payload['reference'])
 print(p.payload['raw_locator'])

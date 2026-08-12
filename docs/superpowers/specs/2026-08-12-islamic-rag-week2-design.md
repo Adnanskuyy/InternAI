@@ -75,7 +75,8 @@ that Week 3 retrieval (exact + BM25 + vector hybrid) will query.
      - quran: `{"file": <filename>, "surah_id": s, "verse_id": v}`
      - bukhari: `{"file": "bukhari_N.json", "row_no": r}`
   4. Embed `search_text` in batches (`passage:` prefix).
-  5. Upsert point: id = `f"{source_key}:{doc.source_id}"`, vector = embedding,
+  5. Upsert point: id = `make_point_id(source_key, doc.source_id)` (deterministic
+     UUID5 — Qdrant >=1.13 rejects non-UUID string ids), vector = embedding,
      payload = full normalized fields + `raw_locator` (see payload contract).
      `source_key` = registry entry `id` (disambiguates quran_id vs quran_en).
   6. If `rebuild` (or collection missing), recreate collection first:

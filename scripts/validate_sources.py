@@ -4,7 +4,6 @@ Usage:
     uv run python scripts/validate_sources.py
 """
 
-import json
 import re
 import sys
 from pathlib import Path
@@ -12,6 +11,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+
+from app.adapters.factory import get_adapter
+from app.registry import enabled_sources, load_sources
+
 SOURCE_TRUTH_ROOT = PROJECT_ROOT / "source_truth"
 CONFIG_PATH = PROJECT_ROOT / "config" / "sources.json"
 
@@ -22,28 +25,6 @@ EXPECTED_BUKHARI_RECORDS = 7_277
 
 BOOK_FILE_RE = re.compile(r"bukhari_(\d+)\.json$")
 SUFFIX_RE = re.compile(r"\b\d+[a-z]\b", re.I)
-
-ADAPTERS = {}
-
-
-def _register_adapters():
-    if ADAPTERS:
-        return
-    from app.adapters.bukhari import BukhariAdapter
-    from app.adapters.quran import QuranAdapter
-
-    ADAPTERS["QuranAdapter"] = QuranAdapter
-    ADAPTERS["BukhariAdapter"] = BukhariAdapter
-
-
-def _adapter_for(entry: dict, book_file_no: int = 0):
-    _register_adapters()
-    adapter_cls = ADAPTERS[entry["adapter"]]
-    if entry["adapter"] == "QuranAdapter":
-        return adapter_cls(language=entry.get("language", "id"))
-    if entry["adapter"] == "BukhariAdapter":
-        return adapter_cls(book_file_no=book_file_no)
-    raise ValueError(f"no factory for adapter {entry['adapter']!r}")
 
 
 def _resolve_paths(entry: dict) -> list[Path]:
@@ -66,7 +47,7 @@ def _report(title: str, errors: list[str], ok_note: str = "") -> int:
 
 
 def validate_quran(entry: dict) -> int:
-    adapter = _adapter_for(entry)
+    adapter = get_adapter(entry)
     failed = 0
     for path in _resolve_paths(entry):
         errors = adapter.validate_raw(path)
@@ -108,7 +89,7 @@ def validate_bukhari(entry: dict) -> int:
             errors.append(f"unexpected file name {path.name}")
             continue
         book_no = int(match.group(1))
-        adapter = _adapter_for(entry, book_file_no=book_no)
+        adapter = get_adapter(entry, book_file_no=book_no)
         file_errors = adapter.validate_raw(path)
         if file_errors:
             errors.extend(file_errors)
@@ -142,15 +123,16 @@ def main() -> int:
         print(f"missing config: {CONFIG_PATH}", file=sys.stderr)
         return 1
 
-    config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    all_sources = load_sources(CONFIG_PATH)
     if not SOURCE_TRUTH_ROOT.exists():
         print(f"missing source truth root: {SOURCE_TRUTH_ROOT}", file=sys.stderr)
         return 1
 
     failed = 0
     checked = 0
-    for entry in config["sources"]:
-        if not entry.get("enabled"):
+    enabled_ids = {s["id"] for s in enabled_sources(CONFIG_PATH)}
+    for entry in all_sources:
+        if entry["id"] not in enabled_ids:
             print(f"SKIP  {entry['id']} (disabled)")
             continue
         checked += 1

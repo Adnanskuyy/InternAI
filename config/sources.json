@@ -1,0 +1,39 @@
+{
+    "sources": [
+        {
+            "id": "quran_id",
+            "type": "quran",
+            "adapter": "QuranAdapter",
+            "path": "quran-uthmani-id.json",
+            "language": "id",
+            "enabled": true
+        },
+        {
+            "id": "quran_en",
+            "type": "quran",
+            "adapter": "QuranAdapter",
+            "path": "quran-uthmani-en.json",
+            "language": "en",
+            "enabled": true
+        },
+        {
+            "id": "bukhari",
+            "type": "hadith",
+            "adapter": "BukhariAdapter",
+            "path_glob": "hadist/bukhari/bukhari_*.json",
+            "enabled": true
+        },
+        {
+            "id": "fathul_qarib",
+            "type": "kitab",
+            "adapter": "FathulQaribAdapter",
+            "enabled": false
+        },
+        {
+            "id": "fathul_muin",
+            "type": "kitab",
+            "adapter": "FathulMuinAdapter",
+            "enabled": false
+        }
+    ]
+}

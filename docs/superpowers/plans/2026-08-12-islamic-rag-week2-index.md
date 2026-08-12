@@ -53,6 +53,7 @@ dependencies = [
     "pydantic>=2.13.4",
     "qdrant-client>=1.12",
     "sentence-transformers>=3.0",
+    "torch",
 ]
 
 [dependency-groups]

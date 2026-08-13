@@ -1,0 +1,16 @@
+{
+  "wudhu": ["wudu", "wudhlu", "وضوء"],
+  "shalat": ["salat", "salah", "solat", "صلاة"],
+  "puasa": ["saum", "sawm", "shiyam", "صوم"],
+  "zakat": ["zakah", "زكاة"],
+  "hajj": ["haji", "حج"],
+  "shahada": ["syahadat", "syahadah", "شهادة"],
+  "doa": ["dua", "du'a", "دعاء"],
+  "nabi": ["prophet", "rasul", "نبي"],
+  "malaikat": ["angels", "ملائكة"],
+  "surga": ["jannah", "paradise", "جنة"],
+  "neraka": ["hell", "jahannam", "جهنم"],
+  "kiamat": ["hari akhir", "judgement day", "قيامة"],
+  "halal": ["حلال"],
+  "haram": ["dilarang", "forbidden", "حرام"]
+}

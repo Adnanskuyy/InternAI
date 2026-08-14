@@ -19,6 +19,23 @@ class RetrievalHit:
     raw_locator: dict
 
 
+def hit_from_payload(payload: dict, *, rank: int, score: float) -> RetrievalHit:
+    return RetrievalHit(
+        rank=rank,
+        score=score,
+        source_key=payload["source_key"],
+        source_id=payload["source_id"],
+        source_type=payload["source_type"],
+        source_name=payload["source_name"],
+        reference=payload["reference"],
+        arabic=payload["arabic"],
+        indonesian=payload.get("indonesian"),
+        english=payload.get("english"),
+        metadata=payload["metadata"],
+        raw_locator=payload["raw_locator"],
+    )
+
+
 class Retriever:
     def __init__(self, client, *, collection: str, embedder, spec: ModelSpec):
         self.client = client
@@ -34,26 +51,11 @@ class Retriever:
         response = self.client.query_points(
             collection_name=self.collection,
             query=vector,
+            using="dense",
             limit=top_k,
             with_payload=True,
         )
-        hits = []
-        for rank, point in enumerate(response.points, start=1):
-            payload = point.payload
-            hits.append(
-                RetrievalHit(
-                    rank=rank,
-                    score=float(point.score),
-                    source_key=payload["source_key"],
-                    source_id=payload["source_id"],
-                    source_type=payload["source_type"],
-                    source_name=payload["source_name"],
-                    reference=payload["reference"],
-                    arabic=payload["arabic"],
-                    indonesian=payload.get("indonesian"),
-                    english=payload.get("english"),
-                    metadata=payload["metadata"],
-                    raw_locator=payload["raw_locator"],
-                )
-            )
-        return hits
+        return [
+            hit_from_payload(point.payload, rank=rank, score=float(point.score))
+            for rank, point in enumerate(response.points, start=1)
+        ]

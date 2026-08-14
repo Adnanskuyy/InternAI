@@ -28,10 +28,12 @@ class _RecordingEmbedder:
 class _StubClient:
     def __init__(self, payloads):
         self._payloads = payloads
+        self.using = None
 
-    def query_points(self, collection_name=None, query=None, limit=None, with_payload=None):
+    def query_points(self, collection_name=None, query=None, using=None, limit=None, with_payload=None):
         from qdrant_client.models import ScoredPoint
 
+        self.using = using
         points = [
             ScoredPoint(id=i, version=0, score=0.9 - i * 0.1, payload=self._payloads[i])
             for i in range(min(limit, len(self._payloads)))
@@ -45,6 +47,7 @@ def test_e5_query_prefix_applied_and_hits_mapped():
     retriever = Retriever(client, collection="c", embedder=emb, spec=MODEL_CATALOG["e5-base"])
     hits = retriever.search("cara wudhu", top_k=1)
     assert emb.texts == ["query: cara wudhu"]
+    assert client.using == "dense"
     assert len(hits) == 1
     assert hits[0].rank == 1
     assert hits[0].score == 0.9
@@ -94,13 +97,13 @@ def test_retriever_integration_roundtrip():
         client.delete_collection(collection)
     client.create_collection(
         collection_name=collection,
-        vectors_config=models.VectorParams(size=768, distance=models.Distance.COSINE),
+        vectors_config={"dense": models.VectorParams(size=768, distance=models.Distance.COSINE)},
     )
     try:
         embedder = FakeEmbedder(dim=768)
         payloads = [BASE_PAYLOAD, {**BASE_PAYLOAD, "source_id": "quran:2:183", "reference": "QS. Al-Baqarah [2]:183"}]
         points = [
-            models.PointStruct(id=i, vector=embedder.encode([f"passage {p['reference']}"])[0], payload=p)
+            models.PointStruct(id=i, vector={"dense": embedder.encode([f"passage {p['reference']}"])[0]}, payload=p)
             for i, p in enumerate(payloads)
         ]
         client.upsert(collection_name=collection, points=points)

@@ -1,4 +1,5 @@
 import argparse
+import csv
 import json
 import sys
 from datetime import date
@@ -60,7 +61,7 @@ def _metrics_for(hits, expected: set[str], top_k: int) -> tuple[float, float, fl
     )
 
 
-def _build_collection(client, key, spec, base_collection, production_model_id, sources, rebuild, batch_size):
+def _build_collection(client, key, spec, base_collection, production_model_id, sources, rebuild, batch_size, sparse_encoder=None):
     collection = base_collection if spec.model_id == production_model_id else f"{base_collection}-{key}"
     exists = client.collection_exists(collection)
     if exists and not rebuild:
@@ -69,11 +70,8 @@ def _build_collection(client, key, spec, base_collection, production_model_id, s
     embedder = MultilingualE5Embedder(model_name=spec.model_id)
     indexer = Indexer(client, collection=collection, vector_size=spec.dim)
     indexer.build(
-        sources, embedder, rebuild=rebuild, batch_size=batch_size,
-        progress=lambda source_key, done, total: (
-            print(f"  {source_key}: {done}", flush=True)
-            if done % (batch_size * 20) < batch_size else None
-        ),
+        sources, embedder, sparse_encoder=sparse_encoder, rebuild=rebuild, batch_size=batch_size,
+        progress=lambda source_key, done, total: print(f"  {source_key}: {done}", flush=True),
     )
     return collection, True
 
@@ -85,53 +83,61 @@ def _first_hit_rank(hits, expected: set[str]):
     return None
 
 
-def _print_terminal(models, variants, summaries, questions, results):
-    for variant in variants:
-        print(f"\nSummary ({variant} queries):")
-        print(f"  {'model':<10} {'recall@5':>9} {'recall@10':>10} {'MRR@5':>8}")
-        for key in models:
-            r5, r10, mrr = summaries[(key, variant)]
-            print(f"  {key:<10} {r5:>9.3f} {r10:>10.3f} {mrr:>8.3f}")
-    print("\nPer-question first-hit rank (base/expanded; '-' = miss):")
+def _run_label(key: str, variant: str) -> str:
+    if key == "hybrid":
+        return "hybrid (BM25+RRF)"
+    if variant == "expanded":
+        return f"{key} (expanded)"
+    return f"{key} (base)"
+
+
+def _print_terminal(runs, summaries, questions, results):
+    print("\nSummary (A/B):")
+    print(f"  {'run':<24} {'recall@5':>9} {'recall@10':>10} {'MRR@5':>8}")
+    for key, variant in runs:
+        r5, r10, mrr = summaries[(key, variant)]
+        print(f"  {_run_label(key, variant):<24} {r5:>9.3f} {r10:>10.3f} {mrr:>8.3f}")
+    print("\nPer-question first-hit rank ('-' = miss):")
     for q in questions:
         expected = set(q["expected"])
         parts = [f"{q['id']} [{q['language']}] {q['question'][:44]}"]
-        for key in models:
-            if len(variants) == 2:
-                rb = _first_hit_rank(results[(key, "base")][q["id"]], expected)
-                re_ = _first_hit_rank(results[(key, "expanded")][q["id"]], expected)
-                parts.append(f"{key}={rb}/{re_}")
-            else:
-                r = _first_hit_rank(results[(key, variants[0])][q["id"]], expected)
-                parts.append(f"{key}={r}")
+        for key, variant in runs:
+            r = _first_hit_rank(results[(key, variant)][q["id"]], expected)
+            col = "hybrid" if key == "hybrid" else f"{key}{'/e' if variant == 'expanded' else ''}"
+            parts.append(f"{col}={r}")
         print("  " + " | ".join(parts))
 
 
-def _write_report(path, models, variants, summaries, questions, results, top_k, expansion_mode):
+def _write_report(path, runs, summaries, questions, results, top_k, expansion_mode, exact_smoke):
     lines = [
         f"# Retrieval Evaluation — {date.today().isoformat()}",
         "",
-        f"- Models: {', '.join(models)} (top-k: {top_k})",
+        f"- Runs: {', '.join(_run_label(k, v) for k, v in runs)} (top-k: {top_k})",
         f"- Questions: {len(questions)}",
         f"- Expansion: {expansion_mode}",
         "",
+        "## Summary (A/B)",
+        "",
+        "| run | recall@5 | recall@10 | MRR@5 |",
+        "|---|---|---|---|",
     ]
-    for variant in variants:
-        lines += [f"## Summary ({variant} queries)", "", "| model | recall@5 | recall@10 | MRR@5 |", "|---|---|---|---|"]
-        for key in models:
-            r5, r10, mrr = summaries[(key, variant)]
-            lines.append(f"| {key} | {r5:.3f} | {r10:.3f} | {mrr:.3f} |")
-        lines.append("")
+    for key, variant in runs:
+        r5, r10, mrr = summaries[(key, variant)]
+        lines.append(f"| {_run_label(key, variant)} | {r5:.3f} | {r10:.3f} | {mrr:.3f} |")
+    if exact_smoke:
+        lines += ["", "## Exact reference detection smoke", "", "| query | exact hits (rank 0) |", "|---|---|"]
+        for probe, hits in exact_smoke:
+            cell = "; ".join(f"{h.source_id} — {h.reference}" for h in hits) or "none"
+            lines.append(f"| {_esc(probe)} | {_esc(cell)} |")
     for q in questions:
         lines += [f"## {q['id']} [{q['language']}] {q['question']}", "", f"Expected: {', '.join(q['expected'])}"]
-        for key in models:
-            for variant in variants:
-                lines += ["", f"### {key} ({variant})", "", "| rank | score | source | reference | text | translation |", "|---|---|---|---|---|---|"]
-                for h in results[(key, variant)][q["id"]]:
-                    translation = h.indonesian or h.english or ""
-                    lines.append(
-                        f"| {h.rank} | {h.score:.4f} | {_esc(h.source_name)} | {_esc(h.reference)} | {_esc(_snip(h.arabic))} | {_esc(_snip(translation))} |"
-                    )
+        for key, variant in runs:
+            lines += ["", f"### {_run_label(key, variant)}", "", "| rank | score | source | reference | text | translation |", "|---|---|---|---|---|---|"]
+            for h in results[(key, variant)][q["id"]]:
+                translation = h.indonesian or h.english or ""
+                lines.append(
+                    f"| {h.rank} | {h.score:.4f} | {_esc(h.source_name)} | {_esc(h.reference)} | {_esc(_snip(h.arabic))} | {_esc(_snip(translation))} |"
+                )
         lines.append("")
     path.write_text("\n".join(lines), encoding="utf-8")
 
@@ -144,10 +150,11 @@ def main() -> int:
     parser.add_argument("--qdrant-config", type=Path, default=PROJECT_ROOT / "config" / "qdrant.json")
     parser.add_argument("--models", default=",".join(MODEL_CATALOG))
     parser.add_argument("--top-k", type=int, default=10)
-    parser.add_argument("--expansion", choices=("compare", "none", "expanded"), default="compare",
-                        help="compare: base + expanded queries; none: base only; expanded: expanded only")
+    parser.add_argument("--mode", choices=("dense", "hybrid", "both"), default="both",
+                        help="dense: baseline only; hybrid: BM25+RRF only; both: A/B comparison")
+    parser.add_argument("--expansion", choices=("compare", "none", "expanded"), default="compare")
     parser.add_argument("--report", type=Path, default=None)
-    parser.add_argument("--rebuild", action="store_true", help="rebuild every requested model collection")
+    parser.add_argument("--rebuild", action="store_true")
     parser.add_argument("--batch-size", type=int, default=64)
     args = parser.parse_args()
 
@@ -159,11 +166,11 @@ def main() -> int:
         print(f"error: cannot reach Qdrant at {qdrant_cfg['url']}: {exc}", file=sys.stderr)
         return 1
 
-    model_keys = [k.strip() for k in args.models.split(",") if k.strip()]
-    for key in model_keys:
-        if key not in MODEL_CATALOG:
-            print(f"error: unknown model key {key!r}; known: {', '.join(MODEL_CATALOG)}", file=sys.stderr)
-            return 1
+    unknown = [k for k in args.models.split(",") if k not in MODEL_CATALOG]
+    if unknown:
+        print(f"error: unknown models: {', '.join(unknown)}. available: {', '.join(MODEL_CATALOG)}", file=sys.stderr)
+        return 1
+    model_keys = args.models.split(",")
 
     questions = _read_json(args.questions)
     if not (20 <= len(questions) <= 30):
@@ -171,59 +178,124 @@ def main() -> int:
     for q in questions:
         for field in ("id", "language", "question", "expected"):
             if field not in q:
-                print(f"error: question missing field {field!r}: {q}", file=sys.stderr)
+                print(f"error: question missing field {field!r}", file=sys.stderr)
                 return 1
 
     sources = enabled_sources(args.config)
     base_collection = qdrant_cfg["collection"]
     production_model_id = qdrant_cfg["embedding_model"]
+    production_key = next(k for k, v in MODEL_CATALOG.items() if v.model_id == production_model_id)
+    include_hybrid = args.mode in ("hybrid", "both")
+    if include_hybrid:
+        non_prod = [k for k in model_keys if MODEL_CATALOG[k].model_id != production_model_id]
+        if non_prod:
+            print(f"warning: hybrid mode uses the production collection only; ignoring models: {', '.join(non_prod)}")
+            model_keys = [production_key]
+
+    hybrid_sparse = None
+    if include_hybrid:
+        from app.retrieval.bm25 import BM25Tokenizer
+
+        hybrid_sparse = BM25Tokenizer()
 
     collections: dict[str, str] = {}
     for key in model_keys:
         spec = MODEL_CATALOG[key]
+        needs_sparse = include_hybrid and spec.model_id == production_model_id
         collection, _ = _build_collection(
-            client, key, spec, base_collection, production_model_id, sources, args.rebuild, args.batch_size
+            client, key, spec, base_collection, production_model_id, sources, args.rebuild, args.batch_size,
+            sparse_encoder=hybrid_sparse if needs_sparse else None,
         )
-        count = client.count(collection, exact=True).count
-        if count != EXPECTED_TOTAL:
-            print(f"warning: collection {collection} has {count} points, expected {EXPECTED_TOTAL}")
+        total = client.count(collection, exact=True).count
+        if total != EXPECTED_TOTAL:
+            print(f"warning: collection {collection} has {total} points, expected {EXPECTED_TOTAL}")
         collections[key] = collection
 
     known_ids = _collect_source_ids(client, collections[model_keys[0]])
     for q in questions:
-        for expected_id in q["expected"]:
-            if expected_id not in known_ids:
-                print(f"warning: {q['id']}: expected id {expected_id} not found in index")
+        missing = [sid for sid in q["expected"] if sid not in known_ids]
+        if missing:
+            print(f"warning: {q['id']}: expected ids missing from index: {', '.join(missing)}")
 
     expander = SynonymExpander(args.synonyms) if args.expansion != "none" else None
+
+    hybrid_retriever = None
+    if include_hybrid:
+        from app.retrieval.exact import ExactDetector
+        from app.retrieval.hybrid import HybridRetriever
+
+        hybrid_retriever = HybridRetriever(
+            client,
+            collection=collections[production_key],
+            embedder=MultilingualE5Embedder(model_name=production_model_id),
+            spec=MODEL_CATALOG[production_key],
+            sparse_encoder=hybrid_sparse,
+            detector=ExactDetector.from_index(client, collections[production_key]),
+            expander=expander,
+        )
+
     variants = {"none": ["base"], "expanded": ["expanded"], "compare": ["base", "expanded"]}[args.expansion]
+    runs: list[tuple[str, str]] = [(key, variant) for key in model_keys for variant in variants]
+    if include_hybrid:
+        runs.append(("hybrid", "base"))
 
     results: dict[tuple[str, str], dict[str, list]] = {}
     summaries: dict[tuple[str, str], tuple[float, float, float]] = {}
-    for key in model_keys:
-        spec = MODEL_CATALOG[key]
-        embedder = MultilingualE5Embedder(model_name=spec.model_id)
-        retriever = Retriever(client, collection=collections[key], embedder=embedder, spec=spec)
-        for variant in variants:
-            hits_by_q = {}
-            for q in questions:
+    retriever_cache: dict[str, Retriever] = {}
+    for key, variant in runs:
+        hits_by_q = {}
+        for q in questions:
+            if key == "hybrid":
+                hits_by_q[q["id"]] = hybrid_retriever.search(q["question"], top_k=args.top_k)
+            else:
+                if key not in retriever_cache:
+                    spec = MODEL_CATALOG[key]
+                    retriever_cache[key] = Retriever(
+                        client, collection=collections[key],
+                        embedder=MultilingualE5Embedder(model_name=spec.model_id), spec=spec,
+                    )
                 query = expander.expand(q["question"]) if variant == "expanded" else q["question"]
-                hits_by_q[q["id"]] = retriever.search(query, top_k=args.top_k)
-            results[(key, variant)] = hits_by_q
-            rows = [_metrics_for(hits_by_q[q["id"]], set(q["expected"]), args.top_k) for q in questions]
-            summaries[(key, variant)] = (
-                sum(r[0] for r in rows) / len(rows),
-                sum(r[1] for r in rows) / len(rows),
-                sum(r[2] for r in rows) / len(rows),
-            )
+                hits_by_q[q["id"]] = retriever_cache[key].search(query, top_k=args.top_k)
+        results[(key, variant)] = hits_by_q
+        rows = [_metrics_for(hits_by_q[q["id"]], set(q["expected"]), args.top_k) for q in questions]
+        summaries[(key, variant)] = (
+            sum(r[0] for r in rows) / len(rows),
+            sum(r[1] for r in rows) / len(rows),
+            sum(r[2] for r in rows) / len(rows),
+        )
 
-    _print_terminal(model_keys, variants, summaries, questions, results)
+    exact_smoke: list[tuple[str, list]] = []
+    if include_hybrid:
+        for probe in ("QS 2:183", "Al-Baqarah 183", "Surah 5 ayat 6", "QS. 5.6", "HR Bukhari 5", "Bukhari 1"):
+            hits = hybrid_retriever.search(probe, top_k=5)
+            exact_smoke.append((probe, [h for h in hits if h.rank == 0]))
+
+    _print_terminal(runs, summaries, questions, results)
+
     report = args.report or (
-        PROJECT_ROOT / "evaluation" / "reports" / f"{date.today().isoformat()}-{'-'.join(model_keys)}-{args.expansion}.md"
+        PROJECT_ROOT / "evaluation" / "reports" / f"{date.today().isoformat()}-{'-'.join(model_keys)}-{args.mode}-{args.expansion}.md"
     )
     report.parent.mkdir(parents=True, exist_ok=True)
-    _write_report(report, model_keys, variants, summaries, questions, results, args.top_k, args.expansion)
+    _write_report(report, runs, summaries, questions, results, args.top_k, args.expansion, exact_smoke)
     print(f"\nreport written: {report}")
+
+    if include_hybrid:
+        csv_rows = []
+        for (key, variant), (r5, r10, mrr) in summaries.items():
+            label = _run_label(key, variant)
+            csv_rows += [
+                ["metrics", f"{label} recall@5", f"{r5:.3f}"],
+                ["metrics", f"{label} recall@10", f"{r10:.3f}"],
+                ["metrics", f"{label} MRR@5", f"{mrr:.3f}"],
+            ]
+        csv_path = PROJECT_ROOT / "evaluation" / "results" / f"{date.today().isoformat()}-hybrid-ab-summary.csv"
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        with csv_path.open("w", encoding="utf-8-sig", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(["section", "label", "value"])
+            writer.writerows(csv_rows)
+        print(f"A/B summary written: {csv_path}")
+
     return 0
 
 

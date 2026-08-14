@@ -48,11 +48,15 @@ class Indexer:
             return
         if exists:
             self.client.delete_collection(self.collection)
+        distance = getattr(models.Distance, self.distance.upper(), models.Distance.COSINE)
         self.client.create_collection(
             collection_name=self.collection,
-            vectors_config=models.VectorParams(size=self.vector_size, distance=models.Distance.COSINE),
+            vectors_config={
+                "dense": models.VectorParams(size=self.vector_size, distance=distance),
+            },
+            sparse_vectors_config={"sparse": models.SparseVectorParams()},
         )
-        for fname in ("source_type", "source_key"):
+        for fname in ("source_type", "source_key", "source_id", "reference", "metadata.primary_reference"):
             try:
                 self.client.create_payload_index(
                     collection_name=self.collection,
@@ -65,7 +69,7 @@ class Indexer:
     def count(self) -> int:
         return self.client.count(self.collection, exact=True).count
 
-    def build(self, sources, embedder, *, rebuild=False, batch_size=32, progress=None) -> IndexStats:
+    def build(self, sources, embedder, *, sparse_encoder=None, rebuild=False, batch_size=32, progress=None) -> IndexStats:
         self.ensure_collection(rebuild=rebuild)
         stats = IndexStats()
         for entry in sources:
@@ -74,21 +78,37 @@ class Indexer:
             errors = self._validate(paths, entry)
             if errors:
                 raise RuntimeError(f"{source_key}: validation failed:\n" + "\n".join(errors))
+            chunk: list[tuple] = []
             done = 0
             for doc in self._iter_all(paths, entry):
-                vector = embedder.encode([passage_prefix(doc.search_text)], batch_size=batch_size)[0]
-                file = self._file_for(doc, entry, paths)
-                payload = build_payload(doc, source_key, make_raw_locator(doc, file=file))
-                self.client.upsert(
-                    collection_name=self.collection,
-                    points=[models.PointStruct(id=make_point_id(source_key, doc.source_id), vector=vector, payload=payload)],
-                )
-                done += 1
+                chunk.append((doc, self._file_for(doc, entry, paths)))
+                if len(chunk) >= batch_size:
+                    self._upsert_chunk(chunk, source_key, embedder, sparse_encoder, batch_size)
+                    done += len(chunk)
+                    chunk = []
+                    if progress:
+                        progress(source_key, done, done)
+            if chunk:
+                self._upsert_chunk(chunk, source_key, embedder, sparse_encoder, batch_size)
+                done += len(chunk)
                 if progress:
                     progress(source_key, done, done)
             stats.counts[source_key] = done
         stats.total = self.count()
         return stats
+
+    def _upsert_chunk(self, chunk, source_key, embedder, sparse_encoder, batch_size) -> None:
+        docs = [doc for doc, _ in chunk]
+        dense = embedder.encode([passage_prefix(d.search_text) for d in docs], batch_size=batch_size)
+        sparse = sparse_encoder.encode_documents([d.search_text for d in docs], batch_size=batch_size) if sparse_encoder else None
+        points = []
+        for i, (doc, file) in enumerate(chunk):
+            vector = {"dense": dense[i]}
+            if sparse is not None:
+                vector["sparse"] = sparse[i]
+            payload = build_payload(doc, source_key, make_raw_locator(doc, file=file))
+            points.append(models.PointStruct(id=make_point_id(source_key, doc.source_id), vector=vector, payload=payload))
+        self.client.upsert(collection_name=self.collection, points=points)
 
     def _resolve_paths(self, path: Path, path_glob: str | None) -> list[Path]:
         if path_glob:

@@ -11,6 +11,7 @@ from qdrant_client import QdrantClient
 from app.indexing.embedding import MultilingualE5Embedder
 from app.indexing.indexer import Indexer
 from app.registry import enabled_sources
+from app.retrieval.bm25 import BM25Tokenizer
 
 EXPECTED_TOTALS = {"quran_id": 6_236, "quran_en": 6_236, "bukhari": 7_277}
 
@@ -41,7 +42,10 @@ def main() -> int:
         vector_size=qdrant_cfg["vector_size"],
         distance=qdrant_cfg["distance"],
     )
-    stats = indexer.build(sources, embedder, rebuild=args.rebuild, batch_size=args.batch_size, progress=progress)
+    stats = indexer.build(
+        sources, embedder, sparse_encoder=BM25Tokenizer(),
+        rebuild=args.rebuild, batch_size=args.batch_size, progress=progress,
+    )
 
     ok = True
     for key, expected in EXPECTED_TOTALS.items():

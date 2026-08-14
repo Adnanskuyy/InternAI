@@ -9,7 +9,7 @@
 - **Environment constraint**: machine is CPU-only (CUDA unavailable). Embedding throughput ~4 texts/s makes e5-small (~1.3 h), LaBSE (~2.5 h) and e5-large (~4-6 h) collection builds impractical this week; only e5-base was evaluated (its collection was already built in Week 2). Model comparison should be re-run on GPU.
 - **Baseline (dense-only, e5-base)**: recall@5 0.253, recall@10 0.273, MRR@5 0.261.
 - **Query expansion**: dictionary expansion slightly degrades dense retrieval (recall@5 0.253 → 0.240, MRR@5 0.261 → 0.253). Expected: expansion mainly helps lexical (BM25) retrieval; keep for the planned hybrid.
-- **Per language** (questions with ≥1 golden hit in top-10): Indonesian 6/15, English 3/6, Arabic 0/4. Arabic queries are the weakest — worth re-testing after switching the passage field strategy.
+- **Per language** (questions with ≥1 golden hit in top-10): Indonesian 7/15, English 2/6, Arabic 0/4. Arabic queries are the weakest — worth re-testing after switching the passage field strategy.
 - **Golden-id specificity**: most misses are topically correct results from the right book (e.g., wudu questions return many Book 4 hadiths at ~0.85 similarity) but not the exact golden row. Reported recall therefore understates topical relevance; consider multi-row golden sets or nDCG-style judgment later.
 - **quran:5:6** never appears in top-10 for wudu questions: the combined Arabic+Indonesian `search_text` appears to dilute the query signal. Future improvement: embed language-specific fields separately and merge scores.
 - **Next steps**: hybrid semantic+BM25 retrieval, then re-ranking, then answer generation (per roadmap). Re-run the 4-model comparison on GPU when available.

@@ -1,0 +1,17 @@
+﻿section,label,value
+metrics,e5-base/base recall@5,0.253
+metrics,e5-base/base recall@10,0.273
+metrics,e5-base/base MRR@5,0.261
+metrics,e5-base/expanded recall@5,0.240
+metrics,e5-base/expanded recall@10,0.260
+metrics,e5-base/expanded MRR@5,0.253
+language,ar/base,0/4 (0.000)
+language,en/base,2/6 (0.333)
+language,id/base,7/15 (0.467)
+language,ar/expanded,0/4 (0.000)
+language,en/expanded,2/6 (0.333)
+language,id/expanded,6/15 (0.400)
+tests,pytest -q -m 'not slow' passed,63
+tests,pytest skipped,0
+tests,pytest deselected,2
+tests,pytest failed,0

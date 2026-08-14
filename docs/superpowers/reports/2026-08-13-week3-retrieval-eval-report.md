@@ -55,8 +55,8 @@ All commits on branch `week3-retrieval-eval`, merged to `main` (fast-forward):
 
 | Language | Questions | Hits | Rate |
 |---|---|---|---|
-| Indonesian | 15 | 6 | 40% |
-| English | 6 | 3 | 50% |
+| Indonesian | 15 | 7 | 47% |
+| English | 6 | 2 | 33% |
 | Arabic | 4 | 0 | 0% |
 
 Arabic queries are the weakest. Notably, the same target (`bukhari:book-2:row-1`, five pillars) is hit at rank 1 by the English query but missed by the Arabic query.

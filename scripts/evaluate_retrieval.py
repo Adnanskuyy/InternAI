@@ -166,11 +166,11 @@ def main() -> int:
         print(f"error: cannot reach Qdrant at {qdrant_cfg['url']}: {exc}", file=sys.stderr)
         return 1
 
-    unknown = [k for k in args.models.split(",") if k not in MODEL_CATALOG]
+    model_keys = [k.strip() for k in args.models.split(",") if k.strip()]
+    unknown = [k for k in model_keys if k not in MODEL_CATALOG]
     if unknown:
         print(f"error: unknown models: {', '.join(unknown)}. available: {', '.join(MODEL_CATALOG)}", file=sys.stderr)
         return 1
-    model_keys = args.models.split(",")
 
     questions = _read_json(args.questions)
     if not (20 <= len(questions) <= 30):

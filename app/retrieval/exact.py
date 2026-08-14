@@ -3,11 +3,11 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-_QURAN_QS_RE = re.compile(r"\bq\.?\s*s\.?\s*(\d{1,3})\s*[:.]\s*(\d{1,3})\b", re.I)
+_QURAN_QS_RE = re.compile(r"\bq\.?\s*s\.?\s*(\d{1,3})\s*(?::|\.|ayat\s+)\s*(\d{1,3})\b", re.I)
 _QURAN_SURAH_NUM_RE = re.compile(r"\bsura[th]?\s+(\d{1,3})\s+ayat\s+(\d{1,3})\b", re.I)
 _BUKHARI_PREFIX_RE = re.compile(r"\b(?:hr\.?|hadis|hadits|hadith|shahih|sahih)\s+(?:al-?\s*)?bu[hk]hari\s+(\d{1,4})\b(?![a-z])", re.I)
 _BUKHARI_BARE_RE = re.compile(r"\bbu[hk]hari\s+(\d{1,4})\b(?![a-z])", re.I)
-_VERSE_AFTER_ALIAS_RE = re.compile(r"\s*(?:ayat\s+)?(\d{1,3})")
+_VERSE_AFTER_ALIAS_RE = re.compile(r"\s*(?:ayat\s+)?(\d{1,3})\b")
 
 
 @dataclass(frozen=True)

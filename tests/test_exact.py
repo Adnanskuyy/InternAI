@@ -66,6 +66,18 @@ def test_suffix_safe_bukhari():
     assert _detector().detect("Bukhari 690b") == []
 
 
+def test_suffix_safe_quran_verse():
+    detector = _detector()
+    assert detector.detect("Al-Baqarah 1834") == []
+    assert detector.detect("Al-Baqarah ayat 1834") == []
+    assert any(m.source_id == "quran:2:183" for m in detector.detect("Al-Baqarah 183"))
+
+
+def test_qs_ayat_pattern():
+    matches = _detector().detect("QS 2 ayat 183")
+    assert any(m.kind == "quran" and m.source_id == "quran:2:183" for m in matches)
+
+
 def test_no_number_no_match():
     assert _detector().detect("apa hukum Bukhari") == []
     assert _detector().detect("") == []

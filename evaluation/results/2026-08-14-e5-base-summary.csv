@@ -11,7 +11,3 @@ language,id/base,7/15 (0.467)
 language,ar/expanded,0/4 (0.000)
 language,en/expanded,2/6 (0.333)
 language,id/expanded,6/15 (0.400)
-tests,pytest -q -m 'not slow' passed,63
-tests,pytest skipped,0
-tests,pytest deselected,2
-tests,pytest failed,0

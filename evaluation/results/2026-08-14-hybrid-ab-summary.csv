@@ -1,0 +1,10 @@
+﻿section,label,value
+metrics,e5-base (base) recall@5,0.253
+metrics,e5-base (base) recall@10,0.273
+metrics,e5-base (base) MRR@5,0.261
+metrics,e5-base (expanded) recall@5,0.240
+metrics,e5-base (expanded) recall@10,0.260
+metrics,e5-base (expanded) MRR@5,0.253
+metrics,hybrid (BM25+RRF) recall@5,0.213
+metrics,hybrid (BM25+RRF) recall@10,0.253
+metrics,hybrid (BM25+RRF) MRR@5,0.191

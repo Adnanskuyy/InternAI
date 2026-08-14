@@ -74,3 +74,62 @@ def test_migrate_refuses_named_vector_collection_without_force():
             migrate_collection(client, collection=collection, sparse_encoder=_FakeSparseEncoder(), vector_size=8)
     finally:
         client.delete_collection(collection)
+
+
+class _RaisingSparseEncoder:
+    def encode_documents(self, texts, *, batch_size=64):
+        raise RuntimeError("boom")
+
+
+def test_migrate_keeps_collection_when_sparse_encoding_fails():
+    import pytest
+
+    client = _qdrant_or_skip()
+    collection = "test-migration-encode-fail"
+    if client.collection_exists(collection):
+        client.delete_collection(collection)
+    client.create_collection(
+        collection_name=collection,
+        vectors_config=models.VectorParams(size=8, distance=models.Distance.COSINE),
+    )
+    try:
+        client.upsert(
+            collection_name=collection,
+            points=[
+                models.PointStruct(id=i, vector=[float(i)] * 8, payload={"search_text": f"text {i}"})
+                for i in range(2)
+            ],
+        )
+        with pytest.raises(RuntimeError, match="boom"):
+            migrate_collection(client, collection=collection, sparse_encoder=_RaisingSparseEncoder(), vector_size=8)
+        assert client.collection_exists(collection)
+        assert client.count(collection, exact=True).count == 2
+    finally:
+        client.delete_collection(collection)
+
+
+def test_migrate_refuses_points_missing_search_text():
+    import pytest
+
+    client = _qdrant_or_skip()
+    collection = "test-migration-missing-text"
+    if client.collection_exists(collection):
+        client.delete_collection(collection)
+    client.create_collection(
+        collection_name=collection,
+        vectors_config=models.VectorParams(size=8, distance=models.Distance.COSINE),
+    )
+    try:
+        client.upsert(
+            collection_name=collection,
+            points=[
+                models.PointStruct(id=0, vector=[0.0] * 8, payload={"search_text": "text zero"}),
+                models.PointStruct(id=1, vector=[1.0] * 8, payload={"source_id": "quran:1:2"}),
+            ],
+        )
+        with pytest.raises(RuntimeError, match="missing search_text"):
+            migrate_collection(client, collection=collection, sparse_encoder=_FakeSparseEncoder(), vector_size=8)
+        assert client.collection_exists(collection)
+        assert client.count(collection, exact=True).count == 2
+    finally:
+        client.delete_collection(collection)

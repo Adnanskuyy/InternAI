@@ -35,6 +35,17 @@ def migrate_collection(client, *, collection: str, sparse_encoder, vector_size: 
     if not points:
         raise RuntimeError(f"collection {collection} is empty; nothing to migrate")
 
+    for p in points:
+        search_text = (p.payload or {}).get("search_text")
+        if not search_text:
+            raise RuntimeError(f"point {p.id} is missing search_text; cannot build sparse vectors")
+
+    sparse_vectors = []
+    for i in range(0, len(points), batch_size):
+        batch = points[i : i + batch_size]
+        texts = [p.payload["search_text"] for p in batch]
+        sparse_vectors.extend(sparse_encoder.encode_documents(texts, batch_size=batch_size))
+
     client.delete_collection(collection)
     indexer = Indexer(client, collection=collection, vector_size=vector_size)
     indexer.ensure_collection()
@@ -51,19 +62,22 @@ def migrate_collection(client, *, collection: str, sparse_encoder, vector_size: 
 
     for i in range(0, len(points), batch_size):
         batch = points[i : i + batch_size]
-        texts = [p.payload["search_text"] for p in batch]
-        sparse = sparse_encoder.encode_documents(texts, batch_size=batch_size)
+        batch_sparse = sparse_vectors[i : i + batch_size]
         client.update_vectors(
             collection_name=collection,
             points=[
                 models.PointVectors(id=p.id, vector={"sparse": sv})
-                for p, sv in zip(batch, sparse)
+                for p, sv in zip(batch, batch_sparse)
             ],
         )
 
     total = client.count(collection, exact=True).count
-    spot = client.retrieve(collection, ids=[points[0].id], with_vectors=True)[0]
-    return {"total": total, "dense": "dense" in spot.vector, "sparse": "sparse" in spot.vector}
+    spots = client.retrieve(collection, ids=[points[0].id, points[-1].id], with_vectors=True)
+    return {
+        "total": total,
+        "dense": all("dense" in spot.vector for spot in spots),
+        "sparse": all("sparse" in spot.vector for spot in spots),
+    }
 
 
 def main() -> int:
@@ -90,7 +104,7 @@ def main() -> int:
             batch_size=args.batch_size,
             force=args.force,
         )
-    except RuntimeError as exc:
+    except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

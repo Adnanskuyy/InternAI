@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from qdrant_client import models
+
 from app.retrieval.models import ModelSpec
 
 
@@ -34,6 +36,25 @@ def hit_from_payload(payload: dict, *, rank: int, score: float) -> RetrievalHit:
         metadata=payload["metadata"],
         raw_locator=payload["raw_locator"],
     )
+
+
+def fetch_by_source_id(client, *, collection: str, source_id: str) -> RetrievalHit | None:
+    page, _ = client.scroll(
+        collection_name=collection,
+        limit=10,
+        with_payload=True,
+        scroll_filter=models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="source_id", match=models.MatchValue(value=source_id)
+                )
+            ]
+        ),
+    )
+    if not page:
+        return None
+    page.sort(key=lambda p: p.payload.get("source_key") != "quran_id")
+    return hit_from_payload(page[0].payload, rank=0, score=1.0)
 
 
 class Retriever:

@@ -68,6 +68,15 @@ def test_arabic_conservative_fallback():
     assert result.used_rule == "anaphora:ar_fallback"
 
 
+def test_ellipsis_anaphoric_prev_stem_pass_through():
+    state = _anaphoric_state("Bagaimana tata cara wudhu?")
+    classification = _CLASSIFIER.classify("Bagaimana tata cara wudhu?")
+    outcome = _outcome("anaphoric", condition=None)
+    result = RuleBasedRewriter().rewrite("Artinya?", outcome, classification, state)
+    assert result.standalone_question == "Bagaimana tata cara wudhu"
+    assert result.used_rule == "anaphora:ellipsis"
+
+
 def test_pass_through_kinds():
     cl = _CLASSIFIER
     for kind in ("first_turn", "standalone", "context_switch"):

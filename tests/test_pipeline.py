@@ -132,6 +132,27 @@ def test_anaphoric_turn_uses_standalone_query():
     ]
 
 
+def test_ellipsis_turn_uses_prev_stem_pass_through_query():
+    hits = [_hit("quran_id", "quran:5:6")]
+    retriever = _FakeRetriever(
+        {
+            "Bagaimana tata cara wudhu?": hits,
+            "Bagaimana tata cara wudhu": hits,
+        }
+    )
+    store = _FakeStore()
+    pipeline = _pipeline(retriever, store)
+    pipeline.ask("conv-01", "Bagaimana tata cara wudhu?")
+    result = pipeline.ask("conv-01", "Artinya?")
+    assert result.resolution_kind == "anaphoric"
+    assert result.detected_follow_up is True
+    assert result.standalone_question == "Bagaimana tata cara wudhu"
+    assert retriever.queries == [
+        "Bagaimana tata cara wudhu?",
+        "Bagaimana tata cara wudhu",
+    ]
+
+
 def test_evidence_reference_skips_search_and_refetches():
     client = _FakeClient({"bukhari:book-4:row-6": [_Point(BUKHARI_PAYLOAD)]})
     retriever = _FakeRetriever(

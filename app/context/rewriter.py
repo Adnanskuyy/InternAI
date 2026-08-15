@@ -59,7 +59,16 @@ class RuleBasedRewriter:
         state: ConversationState,
     ) -> RewriteResult:
         prev = state.turns[-1]
-        condition = (outcome.condition or question).strip().rstrip("? !.؟")
+        if outcome.condition is None:
+            if prev.language == "id":
+                base = self._prev_stem(prev.raw_question)
+            else:
+                base = prev.raw_question.strip().rstrip("؟?!. ")
+            return RewriteResult(
+                standalone_question=base,
+                used_rule="anaphora:ellipsis",
+            )
+        condition = outcome.condition.strip().rstrip("? !.؟")
         if prev.language == "en":
             topic = classification.topic or state.active_topic
             topic_label = TOPIC_EN_LABELS.get(topic or "", "this matter")

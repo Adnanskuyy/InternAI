@@ -84,6 +84,14 @@ def test_ellipsis_short_fragment():
     assert r.is_follow_up is True
 
 
+def test_ellipsis_resolves_anaphoric_with_condition_none():
+    state = _with_turn(_state())
+    r = ContextResolver().resolve("Artinya?", state)
+    assert r.resolution_kind == "anaphoric"
+    assert r.is_follow_up is True
+    assert r.condition is None
+
+
 def test_context_switch():
     state = _with_turn(_state(active_topic="zakat"))
     classification = _CLASSIFIER.classify("Bagaimana hukum riba dalam Islam?", previous_topic="zakat")

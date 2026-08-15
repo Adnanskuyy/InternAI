@@ -1,0 +1,13 @@
+﻿section,label,value
+metrics,follow_up_detection_accuracy,1.000
+metrics,follow_up_detection_accuracy ok/total,35/35
+metrics,standalone_question_correctness,1.000
+metrics,standalone_question_correctness ok/total,11/11
+metrics,context_switch_accuracy,1.000
+metrics,context_switch_accuracy ok/total,6/6
+metrics,evidence_reference_resolution_accuracy,0.000
+metrics,evidence_reference_resolution_accuracy ok/total,0/6
+metrics,recall_at_10_after_resolution,0.345
+metrics,recall_at_10_after_resolution ok/total,10/29
+metrics,citation_correctness_per_turn,1.000
+metrics,citation_correctness_per_turn ok/total,319/319

@@ -88,9 +88,9 @@ class ConversationPipeline:
         if outcome.resolution_kind != "evidence_reference":
             state.last_evidence_ids = list(evidence_ids)
             state.active_sources = sorted({h.source_key for h in hits})
-        if classification.topic is not None:
-            state.active_topic = classification.topic
-            state.active_issue = classification.issue
+            if classification.topic is not None:
+                state.active_topic = classification.topic
+                state.active_issue = classification.issue
         self.store.save(state)
         return TurnResult(
             conversation_id=conversation_id,

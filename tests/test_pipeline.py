@@ -173,6 +173,23 @@ def test_evidence_reference_skips_search_and_refetches():
     assert state.turns[-1].evidence_ids == ["bukhari:book-4:row-6"]
 
 
+def test_evidence_reference_turn_preserves_topic():
+    client = _FakeClient({"bukhari:book-4:row-6": [_Point(BUKHARI_PAYLOAD)]})
+    retriever = _FakeRetriever(
+        {"Bagaimana tata cara wudhu?": [_hit("quran_id", "quran:5:6"), _hit("bukhari", "bukhari:book-4:row-6")]},
+        client=client,
+    )
+    store = _FakeStore()
+    pipeline = _pipeline(retriever, store)
+    pipeline.ask("conv-01", "Bagaimana tata cara wudhu?")
+    result = pipeline.ask("conv-01", "Hadis yang tadi maksudnya apa untuk puasa?")
+    assert result.resolution_kind == "evidence_reference"
+    state = store.load("conv-01")
+    assert state.active_topic == "thaharah"
+    assert state.active_issue == "wudhu"
+    assert state.last_evidence_ids == ["quran:5:6", "bukhari:book-4:row-6"]
+
+
 def test_missing_evidence_id_dropped():
     retriever = _FakeRetriever(
         {"x": [_hit("quran_id", "quran:5:6")]}, client=_FakeClient({})

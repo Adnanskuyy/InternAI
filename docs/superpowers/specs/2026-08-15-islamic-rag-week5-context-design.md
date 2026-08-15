@@ -60,6 +60,7 @@ become source truth; state persists IDs and user-authored text only.
   - `load(conversation_id: str) -> ConversationState | None`
   - `save(state: ConversationState) -> None`
   - `list_conversations() -> list[str]`
+  - `delete(conversation_id: str) -> None`
 - `class JsonConversationStore`: implements the protocol; root
   `data/conversations/`, one file `{conversation_id}.json` (pretty-printed,
   UTF-8); atomic write via tmp file + `os.replace`; auto-creates the directory

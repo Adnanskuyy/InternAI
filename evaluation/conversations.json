@@ -1,0 +1,109 @@
+[
+  {
+    "id": "conv-01-wudhu",
+    "language": "id",
+    "turns": [
+      {"question": "Bagaimana tata cara berwudhu yang benar?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:5:6", "bukhari:book-4:row-6"], "expected_topic": "thaharah"},
+      {"question": "Kalau urutannya tidak berurutan?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Bagaimana tata cara berwudhu yang benar apabila urutannya tidak berurutan?", "expected_evidence_ids": ["quran:5:6", "bukhari:book-4:row-6"], "expected_topic": null},
+      {"question": "Hadis yang tadi maksudnya apa?", "expected_kind": "evidence_reference", "expected_follow_up": true, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-4:row-6"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-02-air-najis",
+    "language": "id",
+    "turns": [
+      {"question": "Bagaimana hukum air sedikit terkena najis?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-4:row-105"], "expected_topic": "thaharah"},
+      {"question": "Kalau tidak berubah warna dan baunya?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Bagaimana hukum air sedikit terkena najis apabila tidak berubah warna dan baunya?", "expected_evidence_ids": ["bukhari:book-4:row-105"], "expected_topic": null},
+      {"question": "Hadis tadi apa bunyinya?", "expected_kind": "evidence_reference", "expected_follow_up": true, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-4:row-105"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-03-puasa",
+    "language": "id",
+    "turns": [
+      {"question": "Apa saja yang membatalkan puasa?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-30:row-40"], "expected_topic": "puasa"},
+      {"question": "Kalau makan karena lupa?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Apa saja yang membatalkan puasa apabila makan karena lupa?", "expected_evidence_ids": ["bukhari:book-30:row-40"], "expected_topic": null},
+      {"question": "Hadis yang tadi, apa artinya?", "expected_kind": "evidence_reference", "expected_follow_up": true, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-30:row-40"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-04-zakat",
+    "language": "id",
+    "turns": [
+      {"question": "Berapa ukuran zakat fitrah yang harus dikeluarkan?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-24:row-103"], "expected_topic": "zakat"},
+      {"question": "Kalau dibayar dengan uang?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Berapa ukuran zakat fitrah yang harus dikeluarkan apabila dibayar dengan uang?", "expected_evidence_ids": ["bukhari:book-24:row-103"], "expected_topic": null},
+      {"question": "Golongan yang berhak menerimanya siapa saja?", "expected_kind": "standalone", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:9:60"], "expected_topic": "zakat"}
+    ]
+  },
+  {
+    "id": "conv-05-zakat-riba",
+    "language": "id",
+    "turns": [
+      {"question": "Siapa saja golongan yang berhak menerima zakat?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:9:60"], "expected_topic": "zakat"},
+      {"question": "Bagaimana hukum riba dalam Islam?", "expected_kind": "context_switch", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:2:275"], "expected_topic": "muamalah"},
+      {"question": "Kalau ribanya sudah berjalan bertahun-tahun?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Bagaimana hukum riba dalam Islam apabila ribanya sudah berjalan bertahun-tahun?", "expected_evidence_ids": ["quran:2:275"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-06-tauhid",
+    "language": "id",
+    "turns": [
+      {"question": "Apa itu tauhid dan apa dalilnya?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:112:1", "quran:112:2", "quran:112:3", "quran:112:4", "quran:47:19"], "expected_topic": "tauhid"},
+      {"question": "Kalau orang yang berbuat syirik bagaimana?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Apa itu tauhid dan apa dalilnya apabila orang yang berbuat syirik bagaimana?", "expected_evidence_ids": ["quran:4:48"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-07-haji",
+    "language": "id",
+    "turns": [
+      {"question": "Kapan ibadah haji menjadi wajib bagi seorang muslim?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:3:97"], "expected_topic": "haji"},
+      {"question": "Apa saja rukun-rukun haji?", "expected_kind": "standalone", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-25:row-109"], "expected_topic": "haji"},
+      {"question": "Hadis yang barusan maksudnya apa?", "expected_kind": "evidence_reference", "expected_follow_up": true, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-25:row-109"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-08-shalat",
+    "language": "id",
+    "turns": [
+      {"question": "Bagaimana tata cara shalat yang benar?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-10:row-28"], "expected_topic": "shalat"},
+      {"question": "Kalau lupa jumlah rakaat?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Bagaimana tata cara shalat yang benar apabila lupa jumlah rakaat?", "expected_evidence_ids": ["bukhari:book-10:row-109"], "expected_topic": null},
+      {"question": "Apa hukum orang yang meninggalkan shalat?", "expected_kind": "standalone", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:74:43", "bukhari:book-9:row-30"], "expected_topic": "shalat"},
+      {"question": "Ayat yang tadi, tolong jelaskan!", "expected_kind": "evidence_reference", "expected_follow_up": true, "expected_standalone": null, "expected_evidence_ids": ["quran:74:43"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-09-taubat-zakat",
+    "language": "id",
+    "turns": [
+      {"question": "Bagaimana cara bertaubat dari dosa?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:66:8", "quran:39:53"], "expected_topic": "tauhid"},
+      {"question": "Kalau dosanya diulang lagi?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Bagaimana cara bertaubat dari dosa apabila dosanya diulang lagi?", "expected_evidence_ids": ["quran:66:8", "quran:39:53"], "expected_topic": null},
+      {"question": "Berapa ukuran zakat fitrah yang harus dikeluarkan?", "expected_kind": "context_switch", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-24:row-103"], "expected_topic": "zakat"}
+    ]
+  },
+  {
+    "id": "conv-10-en-wudu",
+    "language": "en",
+    "turns": [
+      {"question": "How should one perform wudu before prayer?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:5:6", "bukhari:book-4:row-6"], "expected_topic": "thaharah"},
+      {"question": "What if the water is not available?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "What is the ruling on purification if the water is not available?", "expected_evidence_ids": ["quran:5:6"], "expected_topic": null},
+      {"question": "What does the hadith you mentioned mean?", "expected_kind": "evidence_reference", "expected_follow_up": true, "expected_standalone": null, "expected_evidence_ids": ["bukhari:book-4:row-6"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-11-ar-wudu",
+    "language": "ar",
+    "turns": [
+      {"question": "ما هي صفة الوضوء الصحيح؟", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:5:6", "bukhari:book-4:row-6"], "expected_topic": "thaharah"},
+      {"question": "ماذا لو انقطع الماء؟", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "ما هي صفة الوضوء الصحيح إذا انقطع الماء؟", "expected_evidence_ids": ["quran:5:6"], "expected_topic": null}
+    ]
+  },
+  {
+    "id": "conv-12-adab-riba",
+    "language": "id",
+    "turns": [
+      {"question": "Bagaimana adab berbakti kepada kedua orang tua?", "expected_kind": "first_turn", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:17:23", "bukhari:book-78:row-1"], "expected_topic": "adab"},
+      {"question": "Kalau orang tua memerintahkan maksiat?", "expected_kind": "anaphoric", "expected_follow_up": true, "expected_standalone": "Bagaimana adab berbakti kepada kedua orang tua apabila orang tua memerintahkan maksiat?", "expected_evidence_ids": ["quran:31:15"], "expected_topic": null},
+      {"question": "Bagaimana hukum riba dalam Islam?", "expected_kind": "context_switch", "expected_follow_up": false, "expected_standalone": null, "expected_evidence_ids": ["quran:2:275"], "expected_topic": "muamalah"}
+    ]
+  }
+]

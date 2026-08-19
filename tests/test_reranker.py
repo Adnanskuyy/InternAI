@@ -78,9 +78,9 @@ def test_cross_encoder_zero_top_k(monkeypatch):
 
 
 def test_is_ready_before_and_after_load(monkeypatch):
-    fake = _FakeModelLoader(_DeterministicCrossEncoder({}))
+    fake = _FakeModelLoader(_DeterministicCrossEncoder({"first": 0.5}))
     monkeypatch.setattr(CrossEncoderReranker, "_load", fake)
     reranker = CrossEncoderReranker()
     assert not reranker.is_ready()
-    reranker.rerank("q", [], top_k=5)
+    reranker.rerank("q", [_hit("a", indonesian="first")], top_k=5)
     assert reranker.is_ready()

@@ -114,7 +114,7 @@ def _print_terminal(runs, summaries, questions, results, top_k):
             ]
             n = len(values)
             means = tuple(sum(v[i] for v in values) / n for i in range(5))
-            label = "hybrid-rerank" if key == "hybrid-rerank" else _run_label(key, variant)
+            label = _run_label(key, variant)
             parts.append(f"{label}: r10={means[1]:.3f} mrr={means[2]:.3f} ndcg10={means[4]:.3f}")
         print("  " + " | ".join(parts))
     print("\nPer-question first-hit rank ('-' = miss):")
@@ -157,7 +157,7 @@ def _write_report(path, runs, summaries, questions, results, top_k, expansion_mo
             ]
             n = len(values)
             means = tuple(sum(v[i] for v in values) / n for i in range(5))
-            label = "hybrid-rerank" if key == "hybrid-rerank" else _run_label(key, variant)
+            label = _run_label(key, variant)
             lines.append(f"- {label}: recall@5={means[0]:.3f}, recall@10={means[1]:.3f}, MRR@5={means[2]:.3f}, nDCG@5={means[3]:.3f}, nDCG@10={means[4]:.3f}")
         lines.append("")
     if exact_smoke:
@@ -234,6 +234,8 @@ def main() -> int:
     production_model_id = qdrant_cfg["embedding_model"]
     production_key = next(k for k, v in MODEL_CATALOG.items() if v.model_id == production_model_id)
     include_hybrid = args.mode in ("hybrid", "both")
+    if args.rerank and not include_hybrid:
+        print("warning: --rerank requires hybrid mode (--mode both or hybrid); ignoring")
     if include_hybrid:
         non_prod = [k for k in model_keys if MODEL_CATALOG[k].model_id != production_model_id]
         if non_prod:

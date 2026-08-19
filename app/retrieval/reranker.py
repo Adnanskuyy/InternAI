@@ -24,9 +24,9 @@ class CrossEncoderReranker:
         return self._model is not None
 
     def rerank(self, query, hits, *, top_k):
-        self._model = self._load()
         if not hits or top_k <= 0:
             return []
+        self._model = self._load()
         pairs = [(query, rerank_text(hit)) for hit in hits]
         scores = self._model.predict(pairs)
         ordered = sorted(zip(scores, hits), key=lambda pair: pair[0], reverse=True)

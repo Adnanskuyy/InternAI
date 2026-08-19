@@ -184,6 +184,10 @@ def _write_report(path, runs, summaries, questions, results, top_k, expansion_mo
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="Evaluate retrieval across embedding models.")
     parser.add_argument("--questions", type=Path, default=PROJECT_ROOT / "evaluation" / "questions.json")
     parser.add_argument("--synonyms", type=Path, default=PROJECT_ROOT / "config" / "synonyms.json")

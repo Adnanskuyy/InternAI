@@ -62,9 +62,11 @@ class ClaimVerifier:
                 content = self.client.complete(messages)
                 data = json.loads(content)
                 verdict = data["verdict"]
+                claims = data.get("unsupported_claims", [])
+                if not isinstance(claims, list):
+                    raise ValueError("unsupported_claims must be a list")
             except Exception:  # noqa: BLE001
                 continue
-            claims = data.get("unsupported_claims", [])
             if verdict == "supported":
                 return VerificationReport(status="passed", citation_violations=[], unsupported_claims=claims)
             if verdict == "unsupported":

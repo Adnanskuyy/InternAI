@@ -72,3 +72,9 @@ def test_verifier_llm_failure_inconclusive():
 
     report = ClaimVerifier(BrokenLLM()).verify("q", _evidence(), _answer())
     assert report.status == "inconclusive"
+
+
+def test_verifier_malformed_unsupported_claims_inconclusive():
+    llm = ScriptedLLM([_verdict(verdict="supported", unsupported_claims=None)] * 2)
+    report = ClaimVerifier(llm).verify("q", _evidence(), _answer())
+    assert report.status == "inconclusive"

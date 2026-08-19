@@ -1,7 +1,7 @@
 # Graded Golden Set Proposal — Week 6
 
 **Date:** 2026-08-19
-**Status:** DRAFT — awaiting user review before committing to `questions.json`
+**Status:** APPROVED — grades committed to `evaluation/questions.json` (2026-08-19)
 
 ## Method
 

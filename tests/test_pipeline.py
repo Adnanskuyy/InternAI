@@ -1,3 +1,5 @@
+import json
+
 from app.context.pipeline import ConversationPipeline
 from app.retrieval.retriever import RetrievalHit
 
@@ -250,3 +252,46 @@ def test_state_persisted_after_every_turn():
     pipeline.ask("conv-01", "Bagaimana tata cara wudhu?")
     pipeline.ask("conv-01", "Kalau lupa urutan?")
     assert len(store.load("conv-01").turns) == 2
+
+
+class ScriptedLLM:
+    def __init__(self, contents):
+        self.contents = list(contents)
+        self.calls = []
+
+    def complete(self, messages):
+        self.calls.append(messages)
+        return self.contents.pop(0)
+
+
+def _answerer(contents):
+    from app.rag.answer import OpenAICompatibleGenerator
+    from app.rag.pipeline import AnswerPipeline
+    from app.rag.verifier import ClaimVerifier
+
+    llm = ScriptedLLM(contents)
+    return AnswerPipeline(OpenAICompatibleGenerator(llm), ClaimVerifier(llm)), llm
+
+
+ANSWER_JSON = json.dumps(
+    {"summary": "S", "sections": [{"text": "T", "evidence_ids": ["EV-001"]}], "conclusion": "C"},
+    ensure_ascii=False,
+)
+VERDICT_JSON = json.dumps({"verdict": "supported", "unsupported_claims": []})
+
+
+def test_pipeline_with_answerer_populates_answer():
+    hits = [_hit("quran_id", "quran:5:6")]
+    retriever = _FakeRetriever({"Bagaimana tata cara wudhu?": hits})
+    answerer, llm = _answerer([ANSWER_JSON, VERDICT_JSON])
+    pipeline = ConversationPipeline(store=_FakeStore(), retriever=retriever, answerer=answerer)
+    result = pipeline.ask("conv-01", "Bagaimana tata cara wudhu?")
+    assert result.answer is not None
+    assert result.answer.answer.summary == "S"
+    assert result.answer.evidences[0].source_id == "quran:5:6"
+    assert len(llm.calls) == 2
+
+
+def test_pipeline_without_answerer_has_none_answer():
+    result = _pipeline(_FakeRetriever({"x": [_hit("quran_id", "quran:5:6")]})).ask("c", "x")
+    assert result.answer is None

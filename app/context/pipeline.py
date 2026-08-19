@@ -7,6 +7,7 @@ from app.context.classifier import Classification, LexiconClassifier
 from app.context.resolver import ContextResolver
 from app.context.rewriter import Rewriter, RuleBasedRewriter
 from app.context.state import ConversationState, ConversationStore, TurnRecord
+from app.rag.pipeline import AnswerPipeline, AnswerResult
 from app.retrieval.retriever import RetrievalHit, fetch_by_source_id
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,7 @@ class TurnResult(BaseModel):
     resolved_evidence_ids: list[str] = Field(default_factory=list)
     hits: list[RetrievalHit] = Field(default_factory=list)
     elapsed_ms: float | None = None
+    answer: AnswerResult | None = None
 
 
 class ConversationPipeline:
@@ -34,12 +36,14 @@ class ConversationPipeline:
         classifier: LexiconClassifier | None = None,
         resolver: ContextResolver | None = None,
         rewriter: Rewriter | None = None,
+        answerer: AnswerPipeline | None = None,
     ):
         self.store = store
         self.retriever = retriever
         self.classifier = classifier or LexiconClassifier()
         self.resolver = resolver or ContextResolver()
         self.rewriter = rewriter or RuleBasedRewriter()
+        self.answerer = answerer
 
     def ask(self, conversation_id: str, question: str) -> TurnResult:
         started = time.perf_counter()
@@ -75,6 +79,12 @@ class ConversationPipeline:
             hits = self.retriever.search(query, top_k=10)
             evidence_ids = [h.source_id for h in hits]
 
+        answer = None
+        if self.answerer is not None:
+            answer = self.answerer.answer(
+                question, hits, language=language, conversation_id=conversation_id
+            )
+
         turn = TurnRecord(
             turn_index=len(state.turns),
             raw_question=question,
@@ -103,4 +113,5 @@ class ConversationPipeline:
             resolved_evidence_ids=outcome.resolved_evidence_ids,
             hits=hits,
             elapsed_ms=(time.perf_counter() - started) * 1000,
+            answer=answer,
         )

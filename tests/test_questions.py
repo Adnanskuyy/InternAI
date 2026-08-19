@@ -16,7 +16,7 @@ def _load_questions() -> list[dict]:
 
 def test_question_structure():
     for q in _load_questions():
-        assert set(q) == {"id", "language", "question", "expected"}, q.get("id")
+        assert set(q) == {"id", "language", "question", "expected", "grades"}, q.get("id")
         assert q["language"] in ("id", "en", "ar"), q["id"]
         assert isinstance(q["question"], str) and q["question"].strip(), q["id"]
         assert isinstance(q["expected"], list) and q["expected"], q["id"]
@@ -40,3 +40,12 @@ def test_expected_ids_exist_in_source_truth():
     for q in _load_questions():
         for expected in q["expected"]:
             assert expected in ids, f"{q['id']}: expected id {expected!r} not in source_truth"
+
+
+def test_all_grades_are_valid():
+    for q in _load_questions():
+        grades = q.get("grades")
+        if grades is None:
+            continue
+        assert set(grades.values()) <= {1, 2, 3}, q["id"]
+        assert set(grades) >= set(q["expected"]), q["id"]

@@ -63,8 +63,8 @@ class ClaimVerifier:
                 data = json.loads(content)
                 verdict = data["verdict"]
                 claims = data.get("unsupported_claims", [])
-                if not isinstance(claims, list):
-                    raise ValueError("unsupported_claims must be a list")
+                if not isinstance(claims, list) or not all(isinstance(c, str) for c in claims):
+                    raise ValueError("unsupported_claims must be a list of strings")
             except Exception:  # noqa: BLE001
                 continue
             if verdict == "supported":

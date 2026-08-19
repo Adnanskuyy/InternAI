@@ -61,9 +61,14 @@ class OpenAICompatibleGenerator:
         self.client = client
 
     def generate(self, question: str, evidence: list[Evidence], *, language: str) -> StructuredAnswer:
-        messages = build_answer_messages(question, evidence, language)
+        initial_messages = build_answer_messages(question, evidence, language)
         last_error: Exception | None = None
-        for _ in range(2):
+        for attempt in range(2):
+            messages = initial_messages
+            if attempt == 1:
+                messages = initial_messages + [
+                    {"role": "user", "content": "Balas HANYA dengan JSON yang valid."}
+                ]
             content = self.client.complete(messages)
             try:
                 data = json.loads(content)

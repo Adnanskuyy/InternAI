@@ -76,6 +76,20 @@ def test_valid_json_after_retry_succeeds():
     assert answer.summary == "Ringkasan"
 
 
+def test_retry_reinforces_json_only_output():
+    class RetryLLM(FakeLLM):
+        def complete(self, messages):
+            self.calls.append(messages)
+            return "not json" if len(self.calls) == 1 else ANSWER_JSON
+
+    llm = RetryLLM(ANSWER_JSON)
+    OpenAICompatibleGenerator(llm).generate("q", _evidence(), language="id")
+    assert len(llm.calls) == 2
+    assert len(llm.calls[1]) == len(llm.calls[0]) + 1
+    assert llm.calls[1][:-1] == llm.calls[0]
+    assert llm.calls[1][-1] == {"role": "user", "content": "Balas HANYA dengan JSON yang valid."}
+
+
 def test_invalid_schema_retries_then_raises():
     llm = FakeLLM(json.dumps({"summary": "x"}))
     gen = OpenAICompatibleGenerator(llm)

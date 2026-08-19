@@ -117,14 +117,14 @@ def main() -> int:
 
     conversation_id = args.conversation_id or "ask-cli"
     if args.question:
-        _print_result(pipeline.ask(conversation_id, args.question), verbose=args.verbose)
+        _print_result(pipeline.ask(conversation_id, args.question).answer, verbose=args.verbose)
         return 0
 
     print("Interactive mode (Ctrl-D to exit).")
     try:
         while True:
             question = input("> ")
-            _print_result(pipeline.ask(conversation_id, question), verbose=args.verbose)
+            _print_result(pipeline.ask(conversation_id, question).answer, verbose=args.verbose)
             print()
     except (EOFError, KeyboardInterrupt):
         print()

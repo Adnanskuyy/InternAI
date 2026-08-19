@@ -1,0 +1,21 @@
+﻿section,label,value
+metrics,e5-base (base) recall@5,0.554
+metrics,e5-base (base) recall@10,0.702
+metrics,e5-base (base) MRR@5,0.960
+metrics,e5-base (base) nDCG@5,0.528
+metrics,e5-base (base) nDCG@10,0.570
+metrics,e5-base (expanded) recall@5,0.518
+metrics,e5-base (expanded) recall@10,0.650
+metrics,e5-base (expanded) MRR@5,0.940
+metrics,e5-base (expanded) nDCG@5,0.499
+metrics,e5-base (expanded) nDCG@10,0.536
+metrics,hybrid (BM25+RRF) recall@5,0.368
+metrics,hybrid (BM25+RRF) recall@10,0.510
+metrics,hybrid (BM25+RRF) MRR@5,0.615
+metrics,hybrid (BM25+RRF) nDCG@5,0.315
+metrics,hybrid (BM25+RRF) nDCG@10,0.376
+metrics,hybrid+rerank (cross-encoder) recall@5,0.253
+metrics,hybrid+rerank (cross-encoder) recall@10,0.391
+metrics,hybrid+rerank (cross-encoder) MRR@5,0.487
+metrics,hybrid+rerank (cross-encoder) nDCG@5,0.247
+metrics,hybrid+rerank (cross-encoder) nDCG@10,0.295

@@ -210,7 +210,7 @@ For each of the 25 questions in `evaluation/questions.json`, the existing `expec
 
 ## Summary
 
-- Grade-3 entries: 30 (all existing expected source_ids)
-- Grade-2 entries: 39
-- Grade-1 entries: 30
-- Total graded entries: 99 across 25 questions
+- Grade-3 entries: 38 (all existing expected source_ids)
+- Grade-2 entries: 51
+- Grade-1 entries: 33
+- Total graded entries: 122 across 25 questions

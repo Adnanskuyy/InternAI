@@ -14,7 +14,7 @@ from app.indexing.embedding import MultilingualE5Embedder
 from app.indexing.indexer import Indexer
 from app.registry import enabled_sources
 from app.retrieval.expansion import SynonymExpander
-from app.retrieval.metrics import mrr_at_k, recall_at_k
+from app.retrieval.metrics import mrr_at_k, ndcg_at_k, recall_at_k
 from app.retrieval.models import MODEL_CATALOG
 from app.retrieval.retriever import Retriever
 
@@ -52,12 +52,14 @@ def _collect_source_ids(client, collection: str) -> set[str]:
             return ids
 
 
-def _metrics_for(hits, expected: set[str], top_k: int) -> tuple[float, float, float]:
+def _metrics_for(hits, grades: dict[str, int], top_k: int) -> tuple[float, float, float, float, float]:
     ranked = [h.source_id for h in hits]
     return (
-        recall_at_k(ranked, expected, 5),
-        recall_at_k(ranked, expected, top_k),
-        mrr_at_k(ranked, expected, 5),
+        recall_at_k(ranked, set(grades), 5),
+        recall_at_k(ranked, set(grades), top_k),
+        mrr_at_k(ranked, set(grades), 5),
+        ndcg_at_k(ranked, grades, 5),
+        ndcg_at_k(ranked, grades, top_k),
     )
 
 
@@ -86,17 +88,35 @@ def _first_hit_rank(hits, expected: set[str]):
 def _run_label(key: str, variant: str) -> str:
     if key == "hybrid":
         return "hybrid (BM25+RRF)"
+    if key == "hybrid-rerank":
+        return "hybrid+rerank (cross-encoder)"
     if variant == "expanded":
         return f"{key} (expanded)"
     return f"{key} (base)"
 
 
-def _print_terminal(runs, summaries, questions, results):
+def _print_terminal(runs, summaries, questions, results, top_k):
     print("\nSummary (A/B):")
-    print(f"  {'run':<24} {'recall@5':>9} {'recall@10':>10} {'MRR@5':>8}")
+    print(f"  {'run':<24} {'recall@5':>9} {'recall@10':>10} {'MRR@5':>8} {'nDCG@5':>8} {'nDCG@10':>9}")
     for key, variant in runs:
-        r5, r10, mrr = summaries[(key, variant)]
-        print(f"  {_run_label(key, variant):<24} {r5:>9.3f} {r10:>10.3f} {mrr:>8.3f}")
+        r5, r10, mrr, nd5, nd10 = summaries[(key, variant)]
+        print(f"  {_run_label(key, variant):<24} {r5:>9.3f} {r10:>10.3f} {mrr:>8.3f} {nd5:>8.3f} {nd10:>9.3f}")
+    print("\nPer-language means:")
+    for language in ("id", "en", "ar"):
+        subset = [q for q in questions if q["language"] == language]
+        if not subset:
+            continue
+        parts = [f"{language} (n={len(subset)})"]
+        for key, variant in runs:
+            values = [
+                _metrics_for(results[(key, variant)][q["id"]], q["_grades"], top_k)
+                for q in subset
+            ]
+            n = len(values)
+            means = tuple(sum(v[i] for v in values) / n for i in range(5))
+            label = "hybrid-rerank" if key == "hybrid-rerank" else _run_label(key, variant)
+            parts.append(f"{label}: r10={means[1]:.3f} mrr={means[2]:.3f} ndcg10={means[4]:.3f}")
+        print("  " + " | ".join(parts))
     print("\nPer-question first-hit rank ('-' = miss):")
     for q in questions:
         expected = set(q["expected"])
@@ -118,19 +138,40 @@ def _write_report(path, runs, summaries, questions, results, top_k, expansion_mo
         "",
         "## Summary (A/B)",
         "",
-        "| run | recall@5 | recall@10 | MRR@5 |",
-        "|---|---|---|---|",
+        "| run | recall@5 | recall@10 | MRR@5 | nDCG@5 | nDCG@10 |",
+        "|---|---|---|---|---|---|",
     ]
     for key, variant in runs:
-        r5, r10, mrr = summaries[(key, variant)]
-        lines.append(f"| {_run_label(key, variant)} | {r5:.3f} | {r10:.3f} | {mrr:.3f} |")
+        r5, r10, mrr, nd5, nd10 = summaries[(key, variant)]
+        lines.append(f"| {_run_label(key, variant)} | {r5:.3f} | {r10:.3f} | {mrr:.3f} | {nd5:.3f} | {nd10:.3f} |")
+    lines += ["", "## Per-language means", ""]
+    for language in ("id", "en", "ar"):
+        subset = [q for q in questions if q["language"] == language]
+        if not subset:
+            continue
+        lines.append(f"### {language} (n={len(subset)})", )
+        for key, variant in runs:
+            values = [
+                _metrics_for(results[(key, variant)][q["id"]], q["_grades"], top_k)
+                for q in subset
+            ]
+            n = len(values)
+            means = tuple(sum(v[i] for v in values) / n for i in range(5))
+            label = "hybrid-rerank" if key == "hybrid-rerank" else _run_label(key, variant)
+            lines.append(f"- {label}: recall@5={means[0]:.3f}, recall@10={means[1]:.3f}, MRR@5={means[2]:.3f}, nDCG@5={means[3]:.3f}, nDCG@10={means[4]:.3f}")
+        lines.append("")
     if exact_smoke:
         lines += ["", "## Exact reference detection smoke", "", "| query | exact hits (rank 0) |", "|---|---|"]
         for probe, hits in exact_smoke:
             cell = "; ".join(f"{h.source_id} — {h.reference}" for h in hits) or "none"
             lines.append(f"| {_esc(probe)} | {_esc(cell)} |")
     for q in questions:
-        lines += [f"## {q['id']} [{q['language']}] {q['question']}", "", f"Expected: {', '.join(q['expected'])}"]
+        grades = ", ".join(f"{sid}={grade}" for sid, grade in q["_grades"].items())
+        lines += [
+            f"## {q['id']} [{q['language']}] {q['question']}",
+            "",
+            f"Expected: {', '.join(q['expected'])} | Grades: {grades}",
+        ]
         for key, variant in runs:
             lines += ["", f"### {_run_label(key, variant)}", "", "| rank | score | source | reference | text | translation |", "|---|---|---|---|---|---|"]
             for h in results[(key, variant)][q["id"]]:
@@ -156,6 +197,9 @@ def main() -> int:
     parser.add_argument("--report", type=Path, default=None)
     parser.add_argument("--rebuild", action="store_true")
     parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument("--rerank", action="store_true",
+                        help="add a hybrid+rerank run using a cross-encoder")
+    parser.add_argument("--rerank-model", default="BAAI/bge-reranker-base")
     args = parser.parse_args()
 
     qdrant_cfg = _read_json(args.qdrant_config)
@@ -216,6 +260,12 @@ def main() -> int:
         missing = [sid for sid in q["expected"] if sid not in known_ids]
         if missing:
             print(f"warning: {q['id']}: expected ids missing from index: {', '.join(missing)}")
+    for q in questions:
+        grades = q.get("grades") or {sid: 3 for sid in q["expected"]}
+        q["_grades"] = grades
+        unknown = [sid for sid in grades if sid not in known_ids]
+        if unknown:
+            print(f"warning: {q['id']}: graded ids missing from index: {', '.join(unknown)}")
 
     expander = SynonymExpander(args.synonyms) if args.expansion != "none" else None
 
@@ -234,19 +284,34 @@ def main() -> int:
             expander=expander,
         )
 
+    reranked_retriever = None
+    if include_hybrid and args.rerank:
+        from app.retrieval.reranked import RerankedRetriever
+        from app.retrieval.reranker import CrossEncoderReranker
+
+        reranked_retriever = RerankedRetriever(
+            hybrid_retriever,
+            CrossEncoderReranker(model_name=args.rerank_model),
+            candidate_k=50,
+        )
+
     variants = {"none": ["base"], "expanded": ["expanded"], "compare": ["base", "expanded"]}[args.expansion]
     runs: list[tuple[str, str]] = [(key, variant) for key in model_keys for variant in variants]
     if include_hybrid:
         runs.append(("hybrid", "base"))
+        if args.rerank:
+            runs.append(("hybrid-rerank", "base"))
 
     results: dict[tuple[str, str], dict[str, list]] = {}
-    summaries: dict[tuple[str, str], tuple[float, float, float]] = {}
+    summaries: dict[tuple[str, str], tuple[float, float, float, float, float]] = {}
     retriever_cache: dict[str, Retriever] = {}
     for key, variant in runs:
         hits_by_q = {}
         for q in questions:
             if key == "hybrid":
                 hits_by_q[q["id"]] = hybrid_retriever.search(q["question"], top_k=args.top_k)
+            elif key == "hybrid-rerank":
+                hits_by_q[q["id"]] = reranked_retriever.search(q["question"], top_k=args.top_k)
             else:
                 if key not in retriever_cache:
                     spec = MODEL_CATALOG[key]
@@ -257,11 +322,13 @@ def main() -> int:
                 query = expander.expand(q["question"]) if variant == "expanded" else q["question"]
                 hits_by_q[q["id"]] = retriever_cache[key].search(query, top_k=args.top_k)
         results[(key, variant)] = hits_by_q
-        rows = [_metrics_for(hits_by_q[q["id"]], set(q["expected"]), args.top_k) for q in questions]
+        rows = [_metrics_for(hits_by_q[q["id"]], q["_grades"], args.top_k) for q in questions]
         summaries[(key, variant)] = (
             sum(r[0] for r in rows) / len(rows),
             sum(r[1] for r in rows) / len(rows),
             sum(r[2] for r in rows) / len(rows),
+            sum(r[3] for r in rows) / len(rows),
+            sum(r[4] for r in rows) / len(rows),
         )
 
     exact_smoke: list[tuple[str, list]] = []
@@ -270,7 +337,7 @@ def main() -> int:
             hits = hybrid_retriever.search(probe, top_k=5)
             exact_smoke.append((probe, [h for h in hits if h.rank == 0]))
 
-    _print_terminal(runs, summaries, questions, results)
+    _print_terminal(runs, summaries, questions, results, args.top_k)
 
     report = args.report or (
         PROJECT_ROOT / "evaluation" / "reports" / f"{date.today().isoformat()}-{'-'.join(model_keys)}-{args.mode}-{args.expansion}.md"
@@ -281,12 +348,14 @@ def main() -> int:
 
     if include_hybrid:
         csv_rows = []
-        for (key, variant), (r5, r10, mrr) in summaries.items():
+        for (key, variant), (r5, r10, mrr, nd5, nd10) in summaries.items():
             label = _run_label(key, variant)
             csv_rows += [
                 ["metrics", f"{label} recall@5", f"{r5:.3f}"],
                 ["metrics", f"{label} recall@10", f"{r10:.3f}"],
                 ["metrics", f"{label} MRR@5", f"{mrr:.3f}"],
+                ["metrics", f"{label} nDCG@5", f"{nd5:.3f}"],
+                ["metrics", f"{label} nDCG@10", f"{nd10:.3f}"],
             ]
         csv_path = PROJECT_ROOT / "evaluation" / "results" / f"{date.today().isoformat()}-hybrid-ab-summary.csv"
         csv_path.parent.mkdir(parents=True, exist_ok=True)

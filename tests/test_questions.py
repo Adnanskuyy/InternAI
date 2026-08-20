@@ -16,11 +16,15 @@ def _load_questions() -> list[dict]:
 
 def test_question_structure():
     for q in _load_questions():
-        assert set(q) == {"id", "language", "question", "expected", "grades"}, q.get("id")
+        assert set(q) == {"id", "language", "question", "expected", "grades", "expected_refusal"}, q.get("id")
         assert q["language"] in ("id", "en", "ar"), q["id"]
         assert isinstance(q["question"], str) and q["question"].strip(), q["id"]
-        assert isinstance(q["expected"], list) and q["expected"], q["id"]
+        assert isinstance(q["expected"], list), q["id"]
         assert all(isinstance(e, str) for e in q["expected"]), q["id"]
+        assert isinstance(q["expected_refusal"], bool), q["id"]
+        if q["expected_refusal"]:
+            assert q["expected"] == [], q["id"]
+            assert q["grades"] == {}, q["id"]
 
 
 def test_question_language_mix():
@@ -40,6 +44,16 @@ def test_expected_ids_exist_in_source_truth():
     for q in _load_questions():
         for expected in q["expected"]:
             assert expected in ids, f"{q['id']}: expected id {expected!r} not in source_truth"
+    for q in _load_questions():
+        if q["expected_refusal"]:
+            assert q["expected"] == [], q["id"]
+
+
+def test_refusal_goldens_present():
+    refusal = [q for q in _load_questions() if q["expected_refusal"]]
+    assert len(refusal) >= 2, "need at least 2 refusal goldens"
+    disabled = [q for q in refusal if any(k in q["question"].lower() for k in ("fathul", "qarib", "mu'in"))]
+    assert len(disabled) >= 2, "refusal goldens must include disabled-source cases"
 
 
 def test_all_grades_are_valid():

@@ -35,6 +35,8 @@ def claim_support_rate(results: list[AnswerResult]) -> float:
 def refusal_correctness(results: list[AnswerResult], expected_refusal: list[bool]) -> float:
     if not results:
         return 0.0
+    if len(results) != len(expected_refusal):
+        raise ValueError("expected_refusal length must match results")
     ok = sum(1 for r, exp in zip(results, expected_refusal) if is_refusal(r) == exp)
     return ok / len(results)
 

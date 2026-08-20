@@ -1,3 +1,5 @@
+import pytest
+
 from app.rag.answer import StructuredAnswer, AnswerSection
 from app.rag.evidence import Evidence
 from app.rag.pipeline import AnswerResult
@@ -92,6 +94,12 @@ def test_refusal_correctness_matches_all_four_cases():
     expected = [True, True, False, False]
     assert refusal_correctness(results, expected) == 1.0
     assert refusal_correctness(results, [True, False, False, True]) == 0.5
+
+
+def test_refusal_correctness_rejects_length_mismatch():
+    results = [_answer_result(refusal=True), _answer_result()]
+    with pytest.raises(ValueError, match="expected_refusal length must match results"):
+        refusal_correctness(results, [True])
 
 
 def test_recall_at_10_ignores_empty_expected():

@@ -12,7 +12,15 @@ from app.rag.verifier import VerificationReport
 from app.retrieval.retriever import RetrievalHit
 
 
-def _answer_result():
+def _answer_result(*, refusal=False):
+    if refusal:
+        return AnswerResult(
+            conversation_id="c", question="q", language="id",
+            answer=StructuredAnswer(summary="", sections=[], conclusion=""),
+            evidences=[], confidence="low",
+            limitations=["Tidak ditemukan dalil yang relevan pada basis data saat ini."],
+            verification=VerificationReport(status="passed", citation_violations=[], unsupported_claims=[]),
+        )
     return AnswerResult(
         conversation_id="c", question="q", language="id",
         answer=StructuredAnswer(summary="S", sections=[], conclusion="C"),
@@ -24,13 +32,13 @@ def _answer_result():
     )
 
 
-def _turn(conversation_id="api-default"):
+def _turn(conversation_id="api-default", *, answer=None, hits=None):
     return TurnResult(
         conversation_id=conversation_id, turn_index=0, resolution_kind="first_turn",
         detected_follow_up=False, standalone_question=None,
         classification=Classification(intent="question", topic=None, subtopic=None, issue=None, source_preference="any"),
-        evidence_ids=["quran:5:6"], resolved_evidence_ids=[], hits=[], elapsed_ms=1.0,
-        answer=_answer_result(),
+        evidence_ids=["quran:5:6"], resolved_evidence_ids=[], hits=hits or [], elapsed_ms=1.0,
+        answer=answer or _answer_result(),
     )
 
 
@@ -94,6 +102,52 @@ def test_ask_empty_question_returns_422():
     client = TestClient(create_app(_FakePipeline()))
     resp = client.post("/api/v1/ask", json={"question": ""})
     assert resp.status_code == 422
+
+
+def test_ask_unsafe_conversation_id_returns_422():
+    client = TestClient(create_app(_FakePipeline()))
+    resp = client.post("/api/v1/ask", json={"question": "q", "conversation_id": "a.b"})
+    assert resp.status_code == 422
+
+
+def test_ask_refusal_passthrough_returns_200():
+    pipeline = _FakePipeline()
+    pipeline.fail = False
+
+    def _refusal_ask(conversation_id, question):
+        pipeline.calls.append((conversation_id, question))
+        return _turn(conversation_id, answer=_answer_result(refusal=True))
+
+    pipeline.ask = _refusal_ask
+    client = TestClient(create_app(pipeline))
+    resp = client.post("/api/v1/ask", json={"question": "q"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["answer"]["answer"]["sections"] == []
+    assert body["answer"]["answer"]["summary"] == ""
+    assert body["answer"]["confidence"] == "low"
+    assert body["answer"]["limitations"] != []
+
+
+def test_ask_serializes_hits():
+    pipeline = _FakePipeline()
+    hit = RetrievalHit(rank=1, score=0.9, source_key="quran_id", source_id="quran:5:6",
+                       source_type="quran", source_name="n", reference="r", arabic="a",
+                       indonesian="i", english=None, metadata={"ayat": "5:6"}, raw_locator={"juz": 6})
+
+    def _hit_ask(conversation_id, question):
+        pipeline.calls.append((conversation_id, question))
+        return _turn(conversation_id, hits=[hit])
+
+    pipeline.ask = _hit_ask
+    client = TestClient(create_app(pipeline))
+    resp = client.post("/api/v1/ask", json={"question": "q"})
+    assert resp.status_code == 200
+    hits = resp.json()["hits"]
+    assert len(hits) == 1
+    assert hits[0]["source_id"] == "quran:5:6"
+    assert hits[0]["metadata"] == {"ayat": "5:6"}
+    assert hits[0]["raw_locator"] == {"juz": 6}
 
 
 def test_health_ok():

@@ -155,3 +155,20 @@ def test_main_help_exits_zero(monkeypatch):
     with pytest.raises(SystemExit) as excinfo:
         _MOD.main()
     assert excinfo.value.code == 0
+
+
+def test_write_artifacts_records_claim_verify_mode(tmp_path, monkeypatch):
+    from app.evaluation.answer_metrics import MetricResult
+    monkeypatch.setattr(_MOD, "PROJECT_ROOT", tmp_path)
+    monkeypatch.setattr(_MOD, "CLAIM_VERIFY_MODE", "skipped")
+    rows = [_MOD._row("Q01", _turn(hit_ids=["quran:5:6"], answer=_answer_result()), "id",
+                      expected_refusal=False, expected_ids=["quran:5:6"], recall_eligible=True)]
+    summary = {
+        "citation_correctness": MetricResult("citation_correctness", 1.0, 1, 1),
+        "claim_support_rate": MetricResult("claim_support_rate", 1.0, 1, 1),
+        "refusal_correctness": MetricResult("refusal_correctness", 1.0, 1, 1),
+        "recall_at_10": MetricResult("recall_at_10", 1.0, 1, 1),
+    }
+    _, summary_path = _MOD._write_artifacts(rows, summary)
+    content = summary_path.read_text(encoding="utf-8-sig")
+    assert "mode,claim_verify,skipped" in content.replace("\ufeff", "")

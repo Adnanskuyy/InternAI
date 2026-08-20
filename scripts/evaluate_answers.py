@@ -43,6 +43,7 @@ GATES = {
 }
 METRIC_NAMES = tuple(GATES)
 RETRIEVAL_KINDS = {"first_turn", "anaphoric", "context_switch", "standalone"}
+CLAIM_VERIFY_MODE = "real"
 
 
 def _read_json(path: Path):
@@ -146,6 +147,7 @@ def _write_artifacts(rows: list[dict], summary: dict[str, MetricResult]) -> tupl
     with summary_path.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(["section", "label", "value"])
+        writer.writerow(["mode", "claim_verify", CLAIM_VERIFY_MODE])
         for name in METRIC_NAMES:
             m = summary[name]
             writer.writerow(["metrics", name, f"{m.score:.3f}"])
@@ -191,6 +193,9 @@ def main() -> int:
     parser.add_argument("--skip-claim-verify", action="store_true")
     parser.add_argument("--no-gate", action="store_true", help="report but do not enforce thresholds")
     args = parser.parse_args()
+
+    global CLAIM_VERIFY_MODE
+    CLAIM_VERIFY_MODE = "skipped" if args.skip_claim_verify else "real"
 
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -254,6 +259,8 @@ def main() -> int:
 
     summary = _summarize(col)
     print("\nAnswer quality metrics:")
+    if CLAIM_VERIFY_MODE == "skipped":
+        print("Note: claim verification SKIPPED (--skip-claim-verify); citation/claim metrics are trivially 1.0")
     print(f"  {'metric':<28} {'score':>8}  {'ok/total':>12}")
     for name in METRIC_NAMES:
         m = summary[name]

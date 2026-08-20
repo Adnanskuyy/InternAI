@@ -158,7 +158,7 @@ def _row(item_id, turn, language, *, expected_refusal, expected_ids, recall_elig
     return {
         "id": item_id,
         "language": language,
-        "question": answer.question if answer else "",
+        "question": answer.question,
         "expected_refusal": expected_refusal,
         "actual_refusal": is_refusal(answer),
         "citation_violations": "|".join(answer.verification.citation_violations),
@@ -241,12 +241,14 @@ def main() -> int:
     col = _Collected()
     if args.conversation_id:
         for conv in convs:
+            store.delete(conv["id"])
             for i, t in enumerate(conv["turns"]):
                 _run_turn(pipeline, store, conv, i, t, col)
     else:
         for q in questions:
             _run_question(pipeline, store, q, col)
         for conv in convs:
+            store.delete(conv["id"])
             for i, t in enumerate(conv["turns"]):
                 _run_turn(pipeline, store, conv, i, t, col)
 

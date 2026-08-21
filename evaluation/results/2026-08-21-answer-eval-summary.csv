@@ -1,0 +1,10 @@
+﻿section,label,value
+mode,claim_verify,real
+metrics,citation_correctness,1.000
+metrics,citation_correctness ok/total,62/62
+metrics,claim_support_rate,0.532
+metrics,claim_support_rate ok/total,33/62
+metrics,refusal_correctness,1.000
+metrics,refusal_correctness ok/total,65/65
+metrics,recall_at_10,0.278
+metrics,recall_at_10 ok/total,15/54

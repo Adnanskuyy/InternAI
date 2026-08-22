@@ -153,7 +153,7 @@ Expand-Archive -Force "$env:TEMP\vhs.zip" $dest
 
 - [ ] **Step 2: Create the tape**
 
-Write `docs/portfolio/demo.tape` with exactly this content (adjust the two `Sleep` values: use the wall-clock time from Task 1 Step 5 plus 30s; if Task 1 needed the CPU-mode override, use 3x the measured time):
+Write `docs/portfolio/demo.tape` with exactly this content (sleeps are sized from live timing on 2026-08-22: turn 1 ≈ 125s, turn 2 ≈ 123s, turn 3 ≈ 24s, plus embedder-load overhead and safety margin):
 
 ```
 Output docs/portfolio/assets/demo.gif
@@ -162,19 +162,23 @@ Set Width 135
 Set Height 42
 Set FontSize 15
 Set Padding 2
-Set Framerate 24
+Set Framerate 16
 
 Type "$env:OPENAI_BASE_URL = \"http://localhost:11434/v1\"; $env:OPENAI_API_KEY = \"ollama\"; $env:RAG_MODEL = \"qwen3.5:4b\""
 Enter
 Sleep 2s
 
-Type "uv run python -X utf8 scripts/ask_cli.py --question \"Bagaimana tata cara berwudhu yang benar?\" --conversation-id portfolio-demo --verbose"
+Type "uv run python -X utf8 scripts/ask_cli.py --question \"Berapa ukuran zakat fitrah yang harus dikeluarkan?\" --conversation-id portfolio-demo --verbose"
 Enter
-Sleep 75s
+Sleep 165s
 
-Type "uv run python -X utf8 scripts/ask_cli.py --question \"Apa saja yang membatalkan wudhu?\" --conversation-id portfolio-demo"
+Type "uv run python -X utf8 scripts/ask_cli.py --question \"Kalau dibayar dengan uang?\" --conversation-id portfolio-demo"
 Enter
-Sleep 75s
+Sleep 165s
+
+Type "uv run python -X utf8 scripts/ask_cli.py --question \"Bagaimana pendapat kitab Fathul Qarib tentang najis?\" --conversation-id portfolio-demo"
+Enter
+Sleep 60s
 
 Type "exit"
 Enter
@@ -192,7 +196,7 @@ Expected: exits 0, `docs/portfolio/assets/demo.gif` created, size > 100KB.
 
 - [ ] **Step 4: Verify the GIF content**
 
-Use the Read tool to open `docs/portfolio/assets/demo.gif` as an image. Verify: both questions typed, first answer shows `Evidence:` lines and `Verification:`, second answer completes (does not end mid-generation). If a turn is cut off, increase the matching `Sleep` and re-record (Step 3).
+Use the Read tool to open `docs/portfolio/assets/demo.gif` as an image. Verify: all three questions typed, first answer shows `Evidence:` lines and `Verification: passed`, second answer completes (does not end mid-generation), third shows the Fathul Qarib refusal. If a turn is cut off, increase the matching `Sleep` and re-record (Step 3).
 
 - [ ] **Step 5: Commit**
 
@@ -324,7 +328,7 @@ Write `docs/portfolio/portfolio.md` with exactly this content:
 
 ![CLI demo — two questions, one conversation](assets/demo.gif)
 
-Two consecutive questions in one conversation (`portfolio-demo`). Note the per-section evidence IDs (e.g. `quran:5:6`, `bukhari:book-4:...`) and the verification status line.
+Three consecutive questions in one conversation (`portfolio-demo`): a zakat fitrah question (note the per-section evidence IDs, e.g. `bukhari:book-24:row-103`, and the verification status line), a follow-up that resolves against the same context, and a question about a disabled source — answered with an instant refusal instead of a hallucination.
 
 ## Engineering highlights
 
@@ -425,10 +429,10 @@ Write `docs/portfolio/talking-points.md` with exactly this content:
 ```powershell
 docker compose up -d qdrant ollama
 $env:OPENAI_BASE_URL="http://localhost:11434/v1"; $env:OPENAI_API_KEY="ollama"; $env:RAG_MODEL="qwen3.5:4b"
-uv run python scripts/ask_cli.py --question "Bagaimana tata cara berwudhu yang benar?" --verbose
+uv run python scripts/ask_cli.py --question "Berapa ukuran zakat fitrah yang harus dikeluarkan?" --verbose
 ```
 
-Then show a follow-up in the same conversation and the refusal gate (ask about "Fathul Qarib").
+Then show a follow-up in the same conversation ("Kalau dibayar dengan uang?") and the refusal gate (ask about "Fathul Qarib").
 ````
 
 - [ ] **Step 2: Time the pitch**

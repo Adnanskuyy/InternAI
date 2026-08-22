@@ -39,9 +39,10 @@ docs/portfolio/
    - Check `qwen3.5:4b` exists in the ollama container (`docker compose exec ollama ollama list`); pull if missing.
    - If the compose GPU reservation (`nvidia`) blocks ollama on this machine, run a temporary override without the device reservation rather than editing the committed compose file.
 2. **Smoke test** one question through `scripts/ask_cli.py` with `OPENAI_BASE_URL=http://localhost:11434/v1`, `OPENAI_API_KEY=ollama`, `RAG_MODEL=qwen3.5:4b`.
-3. **Scripted session** (two turns, one `conversation_id` — `portfolio-demo` — to show state persistence, both from the committed golden set):
-   - Turn 1: Q01 *"Bagaimana tata cara berwudhu yang benar?"* with `--verbose` (shows evidence lines: `evidence_id`, `source_id`, `reference`).
-   - Turn 2: Q02 *"Apa saja yang membatalkan wudhu?"* same conversation id.
+3. **Scripted session** (three turns, one `conversation_id` — `portfolio-demo` — to show state persistence; all three turns score passed/high in the committed 2026-08-22 answer eval):
+   - Turn 1: Q12 *"Berapa ukuran zakat fitrah yang harus dikeluarkan?"* with `--verbose` (shows evidence lines: `evidence_id`, `source_id`, `reference`).
+   - Turn 2: follow-up *"Kalau dibayar dengan uang?"* same conversation id (shows context resolution).
+   - Turn 3: Q26 *"Bagaimana pendapat kitab Fathul Qarib tentang najis?"* (instant refusal — shows the refusal gate).
 4. **Record** via `vhs` tape with generous sleeps (LLM latency can be tens of seconds on a 4B model). Output `assets/demo.gif`.
 5. `demo.tape` is committed so the GIF is reproducible.
 
@@ -74,7 +75,7 @@ Clean box-and-arrow style, minimal labels, colors safe on light backgrounds. Ren
 ## Verification
 
 - `portfolio.md` renders in a Markdown viewer with all three assets embedding (GIF, PNG).
-- `demo.gif` plays a complete two-turn session; answers contain evidence ids and verification status.
+- `demo.gif` plays a complete three-turn session (zakat answer with evidence, follow-up, refusal); answers contain evidence ids and verification status.
 - Every metric in the doc matches a committed CSV or the committed week-8 report.
 - `talking-points.md` pitch read aloud is ≤ 90 seconds.
 - No secrets, local URLs, or internal paths in the pack (the GIF may show `localhost` only in run commands, which is fine).

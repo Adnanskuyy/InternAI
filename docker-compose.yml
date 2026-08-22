@@ -8,6 +8,23 @@ services:
     volumes:
       - qdrant_storage:/qdrant/storage
 
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama-islamic-rag
+    ports:
+      - "11434:11434"
+    environment:
+      OLLAMA_CONTEXT_LENGTH: "16384"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   api:
     build: .
     container_name: islamic-rag-api
@@ -26,3 +43,4 @@ services:
 volumes:
   qdrant_storage:
   rag_data:
+  ollama_data:

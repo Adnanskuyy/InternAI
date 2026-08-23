@@ -4,3 +4,7 @@ __pycache__/
 .pytest_cache/
 .worktrees/
 data/conversations/
+
+docs/portfolio/*.log
+docs/portfolio/*.aux
+docs/portfolio/*.dvi

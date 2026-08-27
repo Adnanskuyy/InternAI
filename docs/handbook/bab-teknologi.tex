@@ -1,0 +1,218 @@
+\chapter{Teknologi}
+
+Bab ini mendaftar seluruh teknologi yang digunakan dalam pengembangan Sistem RAG
+Dalil Islam beserta penjelasan peran, alasan pemilihan, dan alternatifnya. Daftar ini
+disesuaikan dengan Pedoman Pengembangan Sistem RAG Dalil Islam (dokumen \code{docs/pedoman.md}).
+
+\section{Python}
+
+\paragraph{Peran.} Python adalah bahasa pemrograman utama seluruh sistem: adaptor sumber,
+pipeline retrieval, pipeline jawaban, evaluasi, dan API. Semua kode di direktori \code{app/},
+\code{scripts/}, dan \code{tests/} ditulis dalam Python.
+
+\paragraph{Alasan.} Ekosistem pemrosesan bahasa alami (NLP) dan retrieval-augmented
+generation (RAG) paling matang di Python. Pustaka seperti \code{pydantic}, \code{pytest},
+\code{qdrant-client}, \code{fastembed}, dan \code{fastapi} semuanya berorientasi Python, sehingga
+integrasi antarkomponen berjalan alami. Versi minimum Python yang digunakan adalah
+\texttt{>=3.12} (dideklarasikan pada \code{pyproject.toml}).
+
+\paragraph{Alternatif.} Bahasa lain seperti Go, Rust, atau Node.js memiliki performa
+runtime yang baik, tetapi ekosistem RAG/NLP-nya jauh lebih tipis dan akan menuntut
+banyak implementasi ulang komponen yang sudah tersedia di Python.
+
+\section{uv (Manajer Dependensi dan Lingkungan)}
+
+\paragraph{Peran.} \code{uv} mengelola virtual environment, resolusi dependensi, dan eksekusi
+perintah (\code{uv run}, \code{uv sync}). Proyek didefinisikan dalam satu berkas \code{pyproject.toml}
+dengan \code{[dependency-groups] dev} untuk dependensi pengembangan.
+
+\paragraph{Alasan.} \code{uv} jauh lebih cepat daripada \code{pip}/\code{venv} dan lebih reproduktif
+karena berkas kunci (\code{uv.lock}) mengunci seluruh transitivity versi. Ini penting agar
+hasil evaluasi antar-anggota tim identik dan dapat direproduksi.
+
+\paragraph{Alternatif.} \code{poetry} (fitur setara, lebih lambat) atau \code{pip} + \code{venv}
+(standar, tetapi resolusi dependensi manual dan rawan konflik).
+
+\section{pydantic v2}
+
+\paragraph{Peran.} \code{pydantic} mendefinisikan dan memvalidasi skema data. Objek kunci
+\code{NormalizedDocument} (Pedoman §7), \code{Evidence} (Pedoman §21), keluaran terstruktur
+(Pedoman §23), dan skema API (Pedoman §25) semuanya dimodelkan sebagai model pydantic.
+
+\paragraph{Alasan.} Validasi otomatis terhadap tipe data, serialisasi JSON yang bersih,
+dan dukungan typing modern (\code{Literal}, \code{Optional}) memastikan kontrak data antara
+adaptor, index, dan API konsisten dan dapat diuji.
+
+\paragraph{Alternatif.} \code{attrs}/\code{dataclasses} (validasi manual), atau \code{marshmallow}
+(lebih tua, ekosistem serialisasi lebih kecil).
+
+\section{pytest}
+
+\paragraph{Peran.} \code{pytest} adalah kerangka pengujian utama. Seluruh perilaku — validasi
+sumber, adaptor, retrieval, context, jawaban, dan API — diuji dengan tes unit dan tes
+integrasi. Tes yang lambat diberi penanda \code{slow} dan dijalankan terpisah.
+
+\paragraph{Alasan.} Sintaks ringkas, fixture yang fleksibel, dan pelaporan kegagalan yang
+jelas. Menjadi fondasi pendekatan test-driven development (TDD) pada setiap minggu.
+
+\paragraph{Alternatif.} \code{unittest} (bawaan, lebih verbose) atau \code{doctest}.
+
+\section{Qdrant}
+
+\paragraph{Peran.} Qdrant adalah basis data vektor yang menyimpan dokumen ternormalisasi
+beserta representasinya. Ia menyimpan dua jenis vektor bernama pada satu titik: vektor
+\texttt{dense} (semantik) dan vektor \texttt{sparse} (leksikal/BM25), sehingga satu
+kueri hybrid dapat dijawab dalam satu panggilan (\emph{prefetch} ganda → RRF).
+
+\paragraph{Alasan.} Mendukung vector \emph{named} ganda (dense + sparse), built-in
+Reciprocal Rank Fusion, berjalan di CPU, dan mudah dikontainerisasi dengan Docker.
+Sesuai arsitektur Pedoman §19 (tiga jalur retrieval: exact, BM25, vector).
+
+\paragraph{Alternatif.} \code{FAISS} (hanya dense, fusion manual), \code{Weaviate} atau
+\code{Milvus} (fitur setara, tetapi konfigurasi lebih berat dan kurang ringkas untuk kasus
+ini).
+
+\section{fastembed \& Embedding Multibahasa E5}
+
+\paragraph{Peran.} \code{fastembed} menghasilkan representasi vektor untuk teks pencarian
+(dense) dan untuk vektor sparse. Model embedding utama adalah \texttt{intfloat/}
+\texttt{multilingual-e5-base} — model multibahasa yang memahami Indonesia, Inggris,
+dan Arab dalam satu ruang vektor (768 dimensi).
+
+\paragraph{Alasan.} Korpus bersifat multibahasa (Arab, Indonesia, Inggris), sehingga
+dibutuhkan model yang menangani tiga bahasa sekaligus tanpa pelatihan ulang.
+\code{fastembed} berjalan di CPU tanpa GPU, cukup untuk 19.749 titik dokumen.
+
+\paragraph{Alternatif.} \code{sentence-transformers} (GPU tidak wajib, tetapi lebih berat),
+LaBSE (alternatif multibahasa lain), atau model monolingual yang memerlukan pemisahan
+per bahasa. Perbandingan e5-small/e5-large/LaBSE dijadwalkan sebagai item roadmap V2.
+
+\section{BM25 (Retrieval Leksikal)}
+
+\paragraph{Peran.} BM25 menghitung kecocokan kata kunci (leksikal) antara kueri dan
+dokumen. Diimplementasikan sebagai vektor sparse di Qdrant. Melengkapi pencarian
+semantik: kueri yang menyebutkan istilah spesifik (mis.\ ``Ramadhan'' pada Q09) cocok
+tepat di jalur leksikal.
+
+\paragraph{Alasan.} Melengkapi kelemahan embedding semantik untuk kata kunci eksplisit.
+Query expansion berbasis sinonim hanya dialirkan ke jalur sparse (temuan F4 v1), tidak
+ke dense.
+
+\paragraph{Alternatif.} TF-IDF (lebih sederhana, kurang akurat), atau pencarian leksikal
+in-memory manual (tidak terintegrasi dengan vektor).
+
+\section{Reciprocal Rank Fusion (RRF)}
+
+\paragraph{Peran.} RRF menggabungkan hasil dari beberapa jalur retrieval (exact, BM25,
+dense) menjadi satu daftar kandidat dengan memeringkat ulang berdasarkan peringkat
+masing-masing hasil.
+
+\paragraph{Alasan.} Sederhana, tanpa parameter bobot yang sensitif, dan diimplementasikan
+native di Qdrant. Menjadi baseline fusion; penyesuaian fusion berbobot dipertimbangkan
+hanya jika mengalahkan RRF pada nDCG@10 (lihat Bab Evaluasi).
+
+\paragraph{Alternatif.} Weighted fusion (Concordance) dengan bobot per jalur dan
+berdasarkan panjang kueri.
+
+\section{Reranker Cross-Encoder (Opsional, Terukur)}
+
+\paragraph{Peran.} Reranker cross-encoder menilai ulang kandidat hasil fusion dengan
+memperhitungkan interaksi penuh antara kueri dan dokumen, lalu menyusun ulang peringkat
+sebelum pembentukan evidence.
+
+\paragraph{Alasan.} Ditempatkan sebagai komponen \emph{opsional dan terukur}. Temuan v1
+(F2/F5) membuktikan bahwa reranker \emph{out-of-the-box} (mis.\
+\texttt{cross-encoder/ms-marco-MiniLM}) adalah \textbf{net negatif} pada korpus ini.
+Penerapannya diizinkan hanya jika mengalahkan baseline dense pada nDCG@10 atas kumpulan
+golden bertingkat.
+
+\paragraph{Alternatif.} Fine-tune cross-encoder pada kumpulan graded (roadmap V2 P0.1),
+atau dedupe near-duplicate sebelum rerank.
+
+\section{FastAPI \& Uvicorn}
+
+\paragraph{Peran.} FastAPI menyediakan REST API multi-turn (Pedoman §25):
+\texttt{POST /api/v1/ask} dan \texttt{GET /health}. Uvicorn adalah server ASGI yang
+menjalankannya.
+
+\paragraph{Alasan.} Validasi permintaan otomatis (Pydantic), dokumentasi OpenAPI
+otomatis, dan performa ASGI. Skema \code{AskRequest} dan \code{TurnResult} terdefinisi dengan
+jelas.
+
+\paragraph{Alternatif.} Flask (WSGI, lebih sederhana, dokumentasi otomatis tidak ada)
+atau Starlette polos (terlalu rendah level).
+
+\section{Klien LLM Bergaya OpenAI (Ollama / OpenAI)}
+
+\paragraph{Peran.} Berkomunikasi dengan model bahasa untuk dua tugas: penyusunan jawaban
+terstruktur dari evidence (Pedoman §22) dan verifikasi klaim (claim verifier).
+Koneksi melalui antarmuka OpenAI-compatible (variabel lingkungan \texttt{OPENAI\_API\_KEY},
+\texttt{OPENAI\_BASE\_URL}, \texttt{RAG\_MODEL}) sehingga dapat memakai layanan cloud
+atau lokal (Ollama).
+
+\paragraph{Alasan.} Model bahasa tidak pernah menjadi sumber dalil — hanya menyusun
+penjelasan dari evidence hasil retrieval (Pedoman §1). Antarmuka OpenAI-compatible
+memberi fleksibilitas backend (cloud/lokal) tanpa mengubah kode pipeline.
+
+\paragraph{Alternatif.} API khusus provider (mis.\ Antropic, Google) — berfungsi tetapi
+mengikat kode ke vendor.
+
+\section{Docker \& Docker Compose}
+
+\paragraph{Peran.} Mengemas API dan Qdrant agar mudah dijalankan. \texttt{docker-compose}
+menyusun layanan \texttt{qdrant} dan \texttt{api}, dengan API bergantung pada Qdrant dan
+meneruskan konfigurasi LLM dari lingkungan.
+
+\paragraph{Alasan.} Reproduktibilitas lingkungan, mudah dijalankan di mesin mana pun,
+dan pemisahan layanan yang bersih. Basis citra \code{python:3.13-slim} dengan \code{uv} (mode
+non-dev).
+
+\paragraph{Alternatif.} Virtualenv manual (tidak konsisten antar mesin) atau Kubernetes
+(terlalu berat untuk proyek skala ini).
+
+\section{LaTeX (MiKTeX) \& TikZ}
+
+\paragraph{Peran.} LaTeX menyusun dokumen teknis: buku panduan ini, diagram arsitektur,
+dan laporan. TikZ menggambar diagram arsitektur vektor (dapat diekspor ke SVG/PNG).
+
+\paragraph{Alasan.} Kualitas tipografi untuk dokumen akademik/teknis, penomoran otomatis
+bab/subbab, daftar isi otomatis, dan dukungan teks Arab (melalui \texttt{xelatex} dan
+font Amiri) untuk menampilkan contoh ayat/hadis. Kompiler: \texttt{latexmk -xelatex}.
+
+\paragraph{Alternatif.} Markdown/HTML (kurang tepat untuk dokumen formal bergaya
+panduan) atau Word (tidak deterministik dan tidak dapat dipakai bersama lewat git).
+
+\section{Git}
+
+\paragraph{Peran.} Git mengelola versi seluruh kode, data golden, dan dokumen. Alur kerja
+berbasis cabang (branch): \code{main} menyimpan v1, \code{v2-rebuild} menyimpan iterasi saat ini.
+
+\paragraph{Alasan.} Setiap komit mencatat jejak perubahan yang dapat diverifikasi dan
+dapat dilacak ke laporan/CSV evaluasi. Repositori publik di GitHub.
+
+\paragraph{Alternatif.} Mercurial (jarang dipakai), atau SVN (kurang sesuai untuk
+percabangan ringan).
+
+\section{Ringkasan Teknologi}
+
+\begin{longtable}{@{}l l p{7.5cm}@{}}
+\toprule
+\textbf{Teknologi} & \textbf{Peran} & \textbf{Komponen yang digunakan} \\
+\midrule
+\endhead
+Python 3.12+ & Bahasa pemrograman & seluruh \texttt{app/}, \texttt{scripts/} \\
+uv & Manajer dependensi & \texttt{pyproject.toml}, \texttt{uv.lock} \\
+pydantic v2 & Validasi & \texttt{models/document.py}, skema API \\
+pytest & Pengujian & \texttt{tests/} \\
+Qdrant & Basis data vektor & index dense + sparse, RRF \\
+fastembed + E5 & Embedding & \texttt{indexing/embedding.py} \\
+BM25 & Retrieval leksikal & vektor sparse Qdrant \\
+RRF & Fusion kandidat & \texttt{retrieval/hybrid.py} \\
+Cross-encoder & Rerank (opsional) & \texttt{retrieval/reranker.py} \\
+FastAPI/Uvicorn & API & \texttt{api/} \\
+LLM (OpenAI/Ollama) & Jawaban + verifikasi & \texttt{rag/answer.py}, \texttt{rag/verifier.py} \\
+Docker/Compose & Pengemasan & \texttt{Dockerfile}, \texttt{docker-compose.yml} \\
+LaTeX/TikZ & Dokumentasi & \texttt{docs/handbook/} \\
+Git & Kontrol versi & seluruh repositori \\
+\bottomrule
+\end{longtable}

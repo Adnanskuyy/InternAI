@@ -1,0 +1,261 @@
+\chapter{Implementasi}
+
+Bab ini menguraikan apa saja yang perlu disiapkan dan langkah-langkah awal sebelum
+implementasi setiap tahap dimulai. Isinya memetakan Pedoman ke langkah persiapan yang
+konkret, sehingga setiap minggu dapat dieksekusi tanpa ambiguitas.
+
+\section{Persiapan Lingkungan}
+
+\subsection{Pembuatan Cabang (Branch)}
+
+Iterasi V2 dikerjakan pada cabang \texttt{v2-rebuild} yang dibuat dari \texttt{main}.
+Pekerjaan V1 (minggu 1--8 sebelumnya) tetap utuh di \texttt{main} sebagai referensi.
+Pada cabang V2, direktori implementasi (\code{app/}, \code{scripts/}, \code{tests/}, \code{docs/portfolio/},
+\code{Dockerfile}, \code{docker-compose.yml}) dihapus dan dibangun ulang dari nol.
+
+\begin{lstlisting}[language=sh]
+git checkout -b v2-rebuild
+\end{lstlisting}
+
+\subsection{Dependensi}
+
+File \code{pyproject.toml} mendeklarasikan dependensi produksi dan grup dev:
+
+\begin{lstlisting}[language=Python,title=pyproject.toml (ringkas)]
+[project]
+name = "islamic-rag"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "fastembed>=0.6",
+    "openai>=1.0,<4",
+    "pydantic>=2.13.4",
+    "qdrant-client>=1.12",
+    "sentence-transformers>=3.0",
+    "uvicorn>=0.30",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.27", "pytest>=9.1.1"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+markers = ["slow: long-running tests gated by RUN_SLOW=1"]
+\end{lstlisting}
+
+Sinkronkan lingkungan dengan:
+\begin{lstlisting}[language=sh]
+uv sync --group dev
+uv run pytest
+\end{lstlisting}
+
+\section{Persiapan Sumber (Source Truth)}
+
+\subsection{Aturan Raw Read-Only (Pedoman §3)}
+
+Struktur raw pada arsip adalah kontrak data. File \code{source_truth/} \textbf{tidak boleh}
+diubah, dikonversi, atau ditulis ulang menjadi schema baru. Schema universal hanya
+dibuat pada layer processed/index. Pipa data mengikuti alur:
+
+\begin{lstlisting}[language={},title=Pipa data read-only]
+source_truth/ [Read-Only]
+  -> Raw Adapter
+  -> Normalized Document
+  -> Search Index / Qdrant
+\end{lstlisting}
+
+File \code{index.js}, folder \code{__MACOSX}, dan \code{.DS_Store} bukan sumber dalil dan harus
+diabaikan oleh pipeline Python.
+
+\subsection{Audit Sumber (Pedoman §2, §10)}
+
+Sebelum menulis adapter, lakukan audit atas sumber aktual:
+
+\begin{itemize}
+  \item \textbf{Al-Qur'an Indonesia}: \code{quran-uthmani-id.json} — 114 surah, 6.236 ayat.
+  \item \textbf{Al-Qur'an Inggris}: \code{quran-uthmani-en.json} — 114 surah, 6.236 ayat.
+  \item \textbf{Sahih al-Bukhari}: \code{hadist/bukhari/bukhari_1.json} s.d. \code{bukhari_97.json}
+        — 97 file, 7.277 record.
+  \item \textbf{Belum tersedia}: Fathul Qarib dan Fathul Mu'in — siapkan mekanisme
+        ekspansi (registry + adapter contract), tetapi \emph{jangan} membuat schema raw
+        atau isi kitab secara asumsi.
+\end{itemize}
+
+Validator (\code{scripts/validate_sources.py}) harus memeriksa: root adalah list; jumlah
+surah/ayat/file/record sesuai; setiap surah memiliki field wajib (\code{id}, \code{name},
+\code{transliteration}, \code{translation}, \code{type}, \code{total_verses}, \code{verses}); jumlah ayat sama
+dengan \code{total_verses}; pasangan \code{surah_id} + \code{verse_id} unik; setiap record Bukhari
+memiliki \code{reference}, \code{arabic}, \code{english}, \code{indonesian} yang tidak kosong; dan
+\code{source_id} internal unik untuk seluruh record.
+
+\section{Kontrak Data (Pedoman §7)}
+
+Semua raw source dinormalisasi ke satu model \code{NormalizedDocument}. Definisi ini
+dipakai oleh adaptor, indexer, dan API.
+
+\begin{lstlisting}[language=Python,title=app/models/document.py]
+from pydantic import BaseModel
+from typing import Optional, Literal
+
+class NormalizedDocument(BaseModel):
+    source_id: str
+    source_type: Literal["quran", "hadith", "kitab"]
+    source_name: str
+    reference: str
+    arabic: str
+    indonesian: Optional[str] = None
+    english: Optional[str] = None
+    search_text: str
+    metadata: dict
+\end{lstlisting}
+
+\section{Source ID yang Aman (Pedoman §6)}
+
+\subsection{Al-Qur'an}
+\begin{lstlisting}[language=Python]
+source_id = f"quran:{surah_id}:{verse_id}"
+# contoh: quran:2:183
+\end{lstlisting}
+
+\subsection{Sahih al-Bukhari}
+\begin{lstlisting}[language=Python]
+source_id = f"bukhari:book-{book_file_no}:row-{row_no}"
+# contoh: bukhari:book-10:row-85
+# metadata tambahan tetap menyimpan raw reference
+\end{lstlisting}
+
+\textbf{Peringatan kunci:} karena ada reference dengan suffix seperti \texttt{690b},
+\texttt{1390b}, atau \texttt{1390c}, \code{source_id} \textbf{tidak boleh} dibentuk hanya
+dari angka utama yang diparsing sebagai integer. Jika parser reference berhasil,
+hasil parsing disimpan sebagai metadata sekunder, bukan primary key.
+
+\section{Kontrak Adapter (Pedoman §13)}
+
+Agar sistem dapat diperluas ke kitab lain, setiap sumber mengimplementasikan protokol
+berikut. Adapter aktif saat ini: \code{QuranAdapter} dan \code{BukhariAdapter}. Adapter kitab
+(\code{FathulQaribAdapter}, \code{FathulMuinAdapter}) ditambahkan kemudian setelah file raw
+diterima.
+
+\begin{lstlisting}[language=Python,title=app/adapters/base.py]
+from typing import Protocol, Iterator
+from pathlib import Path
+
+class SourceAdapter(Protocol):
+    source_name: str
+
+    def validate_raw(self, path: Path) -> list[str]: ...
+    def iter_documents(self, path: Path) -> Iterator[NormalizedDocument]: ...
+\end{lstlisting}
+
+\section{Penyusunan Search Text (Pedoman §11)}
+
+\subsection{Al-Qur'an}
+\begin{lstlisting}[language=Python]
+search_text = f"""
+Al-Quran {reference}
+Surah: {surah_name}
+Arabic: {arabic}
+Indonesian: {indonesian_translation}
+English: {english_translation_optional}
+"""
+\end{lstlisting}
+
+\subsection{Sahih al-Bukhari}
+\begin{lstlisting}[language=Python]
+search_text = f"""
+Sahih al-Bukhari {clean_reference}
+Arabic: {arabic}
+Indonesian: {indonesian}
+English: {english}
+"""
+\end{lstlisting}
+
+\emph{Pembelajaran dari V1 (temuan F3):} mencampur bahasa Arab dan Indonesia dalam satu
+kolom \code{search_text} mengencerkan embedding (contoh: \code{quran:5:6} tidak pernah ditemukan
+kembali). Pada V2, index menyiapkan kolom pencarian per bahasa dan routing kueri per
+bahasa. Bahasa Arab dan Indonesia tetap ikut embedding, tetapi dapat ditargetkan
+terpisah.
+
+\section{Chunking (Pedoman §12)}
+
+\begin{itemize}
+  \item \textbf{Al-Qur'an}: default 1 ayat = 1 dokumen. Konteks window (ayat
+        sebelum/sesudah) boleh dibuat dinamis setelah ayat utama ditemukan, tanpa
+        menggabungkan raw source.
+  \item \textbf{Sahih al-Bukhari}: default 1 record JSON = 1 dokumen. Hadis
+        \textbf{tidak boleh} dipotong menjadi chunk karakter (dapat memisahkan
+        sanad/matan). Record yang sangat panjang tetap utuh sebagai evidence.
+\end{itemize}
+
+\section{Index Qdrant}
+
+Langkah persiapan index:
+
+\begin{enumerate}
+  \item Jalankan Qdrant (lokal atau via Docker).
+  \item Buat collection dengan vektor bernama ganda: \texttt{dense} (768 dimensi, E5)
+        dan \texttt{sparse} (BM25).
+  \item Indexer menulis semua \code{NormalizedDocument} (19.749 titik: ayat Qur'an ID+EN
+        dan 7.277 hadis Bukhari) beserta metadata dan \code{raw_locator}.
+  \item Validasi jumlah titik setelah build; pastikan identik dengan jumlah dokumen
+        sumber.
+\end{enumerate}
+
+\section{Golden Set dan Harness Evaluasi}
+
+\subsection{Golden Set Bertingkat (Graded)}
+
+Evaluasi V1 memakai golden set biner (\code{expected_source_id} ada/tidak ada) yang
+menyulitkan penilaian relevansi topikal (temuan F1, F6). Pada V2, sebelum retrieval
+dikerjakan (Minggu 1--2), \code{evaluation/questions.json} di-upgrade menjadi relevansi
+bertingkat:
+
+\begin{itemize}
+  \item \textbf{exact} — dokumen yang identik dengan referensi yang dimaksud.
+  \item \textbf{topical near-dup} — dokumen yang benar topiknya, berbeda narasi/hadits.
+  \item \textbf{wrong} — dokumen yang tidak relevan.
+\end{itemize}
+
+Dari set bertingkat ini dihitung nDCG di samping recall@k dan MRR. Setiap
+\texttt{expected\_source\_id} harus ada di arsip (Pedoman §27: jangan membuat
+\texttt{expected\_source\_id} yang tidak ada).
+
+\subsection{Harness Evaluasi}
+
+Satu perintah untuk menjalankan seluruh metrik dan menghasilkan CSV + laporan. Data
+uji (pertanyaan, percakapan multi-turn, jawaban golden) disimpan di
+\code{evaluation/questions.json} dan \code{evaluation/conversations.json}.
+
+\section{Kerangka API (Pedoman §25)}
+
+Sebelum API lengkap, siapkan skema permintaan:
+
+\begin{lstlisting}[language={},title=POST /api/v1/ask]
+{
+  "conversation_id": "conv-123",
+  "question": "Hadis yang tadi maksudnya apa?",
+  "options": {
+    "sources": ["quran_id", "bukhari"]
+  }
+}
+\end{lstlisting}
+
+\section{Ringkasan Langkah Persiapan}
+
+\begin{enumerate}
+  \item Buat cabang \texttt{v2-rebuild}; hapus implementasi V1.
+  \item Salin Pedoman ke \code{docs/pedoman.md}; sinkronkan dependensi dengan \code{uv}.
+  \item Audit source truth (jumlah surah/ayat/file/record; field wajib).
+  \item Definisikan \code{NormalizedDocument}, \code{SourceAdapter}, dan source ID yang aman.
+  \item Bangun validator \code{scripts/validate_sources.py} dan adapter Qur'an/Bukhari.
+  \item Upgrade golden set menjadi bertingkat (exact / near-dup / wrong).
+  \item Siapkan index Qdrant (dense + sparse) dan build CLI.
+  \item Susun harness evaluasi retrieval dan context/follow-up.
+\end{enumerate}
+
+\textbf{Checklist DoD (Pedoman §30):} raw tidak dimodifikasi; validator mengenali
+114 surah/6.236 ayat dan 97 file/7.277 record; semua dokumen punya \code{source_id} unik dan
+\code{raw_locator}; suffix \code{690b} tidak hilang; exact/BM25/vector/fusion/reranker berjalan;
+sinonim dan query expansion berjalan; follow-up menjadi standalone question; semua klaim
+tertelusuri ke file raw; source yang tidak tersedia dinyatakan sebagai keterbatasan;
+penambahan Fathul Qarib/Fathul Mu'in cukup melalui adapter + registry.

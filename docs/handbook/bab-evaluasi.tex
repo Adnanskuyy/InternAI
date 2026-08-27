@@ -1,0 +1,196 @@
+\chapter{Evaluasi}
+
+Bab ini memuat tiga hal: (1) aspek-aspek yang harus dievaluasi pada setiap tahap,
+(2) evaluasi terhadap apa yang telah dikerjakan pada iterasi V1 (minggu 1--8), dan
+(3) aspek yang perlu dievaluasi dan ditingkatkan pada versi/iterasi berikutnya.
+
+\section{Aspek yang Dievaluasi per Tahap}
+
+\subsection{Evaluasi Retrieval (Pedoman §27)}
+
+Metrik yang wajib dihitung untuk setiap konfigurasi retrieval atas golden set:
+
+\begin{itemize}
+  \item \textbf{Recall@5 dan Recall@10} — proporsi dokumen relevan yang berhasil
+        ditemukan pada 5/10 hasil teratas.
+  \item \textbf{MRR (Mean Reciprocal Rank)} — rata-rata kebalikan peringkat pertama
+        yang benar.
+  \item \textbf{Hit Rate} — proporsi kueri dengan minimal satu dokumen relevan pada
+        top-k.
+  \item \textbf{Precision@K} — proporsi hasil pada top-k yang relevan.
+  \item \textbf{Exact Reference Accuracy} — ketepatan deteksi referensi eksplisit
+        (mis.\ ``QS 2:183'', ``HR Bukhari 5'').
+  \item \textbf{nDCG@10} — (V2) metrik utama atas golden set bertingkat.
+\end{itemize}
+
+Evaluation set harus memakai \code{source_id}/\code{raw_locator} aktual; tidak boleh ada
+\texttt{expected\_source\_id} yang tidak ada di arsip.
+
+\subsection{Evaluasi Context dan Follow-up (Pedoman §28)}
+
+\begin{itemize}
+  \item \textbf{Follow-up Detection Accuracy} — ketepatan mendeteksi bahwa pertanyaan
+        adalah follow-up.
+  \item \textbf{Standalone Question Correctness} — kebenaran hasil ubah follow-up
+        menjadi pertanyaan mandiri.
+  \item \textbf{Context Switch Accuracy} — ketepatan saat konteks berganti topik.
+  \item \textbf{Evidence Reference Resolution Accuracy} — ketepatan meresolusi
+        rujukan seperti ``hadis yang tadi'' ke \texttt{last\_evidence\_ids}.
+  \item \textbf{Retrieval Recall@10 setelah context resolution}.
+  \item \textbf{Citation Correctness per turn} — setiap klaim tercantum
+        \texttt{evidence\_id} yang benar.
+\end{itemize}
+
+\subsection{Evaluasi Kualitas Jawaban}
+
+Karena jawaban disusun LLM dari evidence, kualitas dinilai dengan metrik khusus:
+
+\begin{itemize}
+  \item \textbf{Citation Correctness} — kutipan selalu mengacu ke \code{evidence_id} dan
+        evidence benar-benar mendukung klaim.
+  \item \textbf{Claim Support Rate} — proporsi klaim yang didukung penuh oleh evidence
+        (verifikasi LLM; temuan V1 menetapkan batas realistis di bawah 1.0).
+  \item \textbf{Refusal Correctness} — ketepatan menolak/menyatakan keterbatasan saat
+        evidence tidak cukup atau source diminta tidak tersedia (Pedoman §22.4--§22.6,
+        §26).
+  \item \textbf{Recall@10} — penjangkauan retrieval yang masih dipertahankan pada
+        pipeline jawaban.
+\end{itemize}
+
+Semua metrik harus dapat dilacak ke CSV yang dikomit dan golden set; tidak ada angka
+yang diciptakan (aturan ketat proyek: \emph{no LLM-generated numbers}).
+
+\section{Evaluasi Hasil Iterasi V1 (Minggu 1--8)}
+
+Iterasi V1 menyelesaikan seluruh 8 minggu pedoman dan menghasilkan laporan serta
+temuan yang menjadi dasar V2.
+
+\subsection{Yang Berhasil (shipped)}
+
+\begin{itemize}
+  \item Minggu 1--2: validasi sumber (114 surah/6.236 ayat; 97 file/7.277 record),
+        adaptor Qur'an/Bukhari, registry, index Qdrant 19.749 titik (e5-base 768-dim).
+  \item Minggu 3: evaluasi retrieval pertama atas golden set 25 pertanyaan (recall@10
+        ~0.273, MRR@5 ~0.261 untuk dense baseline).
+  \item Minggu 4: deteksi referensi eksak (6 probe rank-0, termasuk alias nama surah
+        dan suffix-safe), BM25 sparse, RRF hybrid, migrasi production tanpa
+        re-embedding.
+  \item Minggu 5: context (classifier, rewriter, resolver, state).
+  \item Minggu 6: evaluasi reranker.
+  \item Minggu 7: jawaban + verifikasi (structured answer, claim verifier, citation
+        validator).
+  \item Minggu 8: FastAPI \code{POST /api/v1/ask} + \code{/health}, harness evaluasi kualitas
+        jawaban, Docker packaging. \emph{(Baseline evaluasi live ditunda karena tidak
+        ada OpenAI API key di lingkungan; harness terimplementasi dan teruji.)}
+  \item Tes cepat: 228 passed, 2 deselected (slow), 0 failed.
+\end{itemize}
+
+\subsection{Temuan yang Mendasari Perbaikan (F1--F7)}
+
+\begin{itemize}
+  \item \textbf{F1 — Golden ID biner mengecilkan relevansi topikal.} Sebagian besar
+        ``miss'' dense adalah hadis topikal yang benar dalam kluster rapat (~0.85
+        similarity) yang hanya berbeda narasi dari \texttt{book:N:row:M} yang diharapkan.
+  \item \textbf{F2 — Kluster near-duplicate memadati top-k.} Narasi hadis berulang di
+        seluruh kitab mendominasi top-10 dan memecah sinyal BM25.
+  \item \textbf{F3 — search\_text campur bahasa mengencerkan embedding.} \code{quran:5:6}
+        tidak pernah ditemukan kembali pada mode apa pun; kueri Arab 0/4 pada semua
+        mode — celah struktural terbesar.
+  \item \textbf{F4 — Ekspansi kamus menurunkan recall dense (--0.013 recall@5).}
+        Ekspansi tetap berguna untuk jalur leksikal, tetapi tidak boleh diumpankan ke
+        jalur dense.
+  \item \textbf{F5 — Hybrid kalah dari dense pada golden set.} BM25 pada kueri pendek
+        menarik ayat umum yang memadati top-k fusion. Verdict: deteksi eksak adalah
+        kemenangan minggu 4; fusion leksikal perlu tuning sebelum menaikkan recall.
+  \item \textbf{F6 — Golden set bias ke dense.} Pertanyaan dibuat saat hanya dense
+        yang ada; tanpa referensi eksplisit, fitur unggulan hybrid tak terlihat dalam
+        metrik.
+  \item \textbf{F7 — Proses plan-first bekerja.} Eksekusi SDD (spec $\to$ plan $\to$
+        TDD $\to$ report) terbukti menangkap kesalahan penting (mis.\ fabrikasi ayat
+        ``Al-Baqarah 1834'').
+\end{itemize}
+
+\subsection{Hasil Kuantitatif Kunci V1}
+
+\begin{longtable}{@{}l c c c@{}}
+\toprule
+\textbf{Konfigurasi} & \textbf{recall@5} & \textbf{recall@10} & \textbf{MRR@5} \\
+\midrule
+\endhead
+Dense e5-base baseline & 0.253 & 0.273 & 0.261 \\
+Dense e5-base (expanded) & 0.240 & 0.260 & 0.253 \\
+Hybrid (BM25 + RRF) & 0.213 & 0.253 & 0.191 \\
+\bottomrule
+\end{longtable}
+
+\begin{itemize}
+  \item Reranker out-of-the-box (\texttt{ms-marco-MiniLM}): \textbf{net negatif} pada
+        korpus ini.
+  \item Kueri Arab: 0/4 di semua mode.
+  \item Deteksi referensi eksak: 6/6 probe rank-0.
+\end{itemize}
+
+\section{Prioritas dan Target Iterasi V2}
+
+Berikut aspek yang dievaluasi dan ditingkatkan pada iterasi sekarang, disusun
+berdasarkan dampak dan urutan rekomendasi V1.
+
+\subsection{Metrik Jujur: Golden Set Bertingkat (V2: Minggu 1--2)}
+
+\emph{Menjawab F1 dan F6.} Ganti golden biner dengan tier relevansi
+(exact / topical near-dup / wrong) dan laporkan nDCG@10 di samping recall@k dan MRR.
+Tanpa ini, setiap perubahan lain tidak dapat dinilai secara adil.
+
+\subsection{Mengatasi Celah Arab dan Dilusi Multibahasa (V2: Minggu 3--4)}
+
+\emph{Menjawab F3.} Pisahkan kolom pencarian per bahasa (\code{ar}, \code{id}, \code{en}) pada index,
+rute kueri berdasarkan bahasa terdeteksi, dan targetkan kolom yang sesuai. Ini
+menyerang gap kueri Arab 0/4 dan pengenceran \code{quran:5:6}.
+
+\subsection{Ekspansi Hanya ke Jalur Leksikal (V2: Minggu 4)}
+
+\emph{Menjawab F4.} Ekspansi sinonim ID--Arab tetap berjalan untuk BM25/sparse, tetapi
+tidak pernah diumpankan ke jalur dense.
+
+\subsection{Reranker Terukur, Bukan Dipaksakan (V2: Minggu 6)}
+
+\emph{Menjawab F2 dan F5.} Penerapan reranker \textbf{hanya} jika mengalahkan baseline
+dense pada graded nDCG@10. Guardrail: dense tetap retriever default sampai konfigurasi
+rerank/fusion terbukti lebih baik. Dedupe near-duplicate sebelum rerank juga dievaluasi.
+
+\subsection{Evaluasi Pipeline Penuh (V2: Minggu 5, 7--8)}
+
+\emph{Menjawab F8/V1 gap.} Ukur konteks dan follow-up (Pedoman §28), kualitas jawaban
+(citation, claim support, refusal), dan jalankan baseline evaluasi kualitas jawaban yang
+di V1 tertunda karena belum ada API key — kini dengan dukungan Ollama sebagai backend
+LLM lokal (tanpa ketergantungan cloud).
+
+\subsection{Prioritas Urutan V2}
+
+Urutan rekomendasi: \textbf{(1) golden set bertingkat} $\to$ \textbf{(2) kolom per bahasa
+dan routing kueri} $\to$ \textbf{(3) reranker terukur} $\to$ \textbf{(4) tuning fusion},
+dengan ekspansi leksikal dan hygiene sebagai perbaikan murah paralel. Evaluasi CI
+(regresi otomatis + ambang metrik) diadopsi sejak minggu pertama agar setiap perubahan
+terukur.
+
+\section{Target Angka (Awal, Akan Dikalibrasi)}
+
+\begin{longtable}{@{}l l l@{}}
+\toprule
+\textbf{Metrik} & \textbf{Awal V1} & \textbf{Target V2} \\
+\midrule
+\endhead
+recall@10 (dense baseline) & 0.273 & dipertahankan/naik \\
+nDCG@10 (graded) & belum ada & baseline ditetapkan minggu 3 \\
+MRR@5 & 0.261 & naik \\
+Kueri Arab recall (hit rate) & 0/4 & target naik signifikan \\
+Exact reference accuracy & 6/6 & 6/6 (regresi, tidak boleh turun) \\
+Citation correctness & ~0.95 (target gate) & 0.95 \\
+Claim support rate & ~0.75 (target gate) & 0.75+ \\
+Refusal correctness & ~0.90 (target gate) & 0.90 \\
+\bottomrule
+\end{longtable}
+
+\emph{Catatan:} angka target ini adalah ambang gate yang diusulkan dan dikalibrasi ulang
+setelah baseline V2 berjalan. Tidak ada angka yang dilaporkan tanpa didukung CSV yang
+dikomit.

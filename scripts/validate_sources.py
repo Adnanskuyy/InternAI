@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from app.adapters.registry import load_registry
 
 DEFAULT_QURAN_GATES = {"surahs": 114, "ayat": 6236}

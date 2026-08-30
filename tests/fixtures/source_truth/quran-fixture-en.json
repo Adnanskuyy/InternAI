@@ -1,0 +1,25 @@
+[
+  {
+    "id": 1,
+    "name": "ةحتافلا",
+    "transliteration": "Al-Fatihah",
+    "translation": "The Opener",
+    "type": "meccan",
+    "total_verses": 2,
+    "verses": [
+      {"id": 1, "text": "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ", "translation": "In the name of Allah, the Entirely Merciful, the Especially Merciful."},
+      {"id": 2, "text": "الْحَمْدُ لِلَّهِ رَبِّ الْعَلَمِينَ", "translation": "[All] praise is [due] to Allah, Lord of the worlds."}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "ةرقبلا",
+    "transliteration": "Al-Baqarah",
+    "translation": "The Cow",
+    "type": "medinan",
+    "total_verses": 1,
+    "verses": [
+      {"id": 183, "text": "يَا أَيُّهَا الَّذِينَ آمَنُوا", "translation": "O you who have believed"}
+    ]
+  }
+]

@@ -1,0 +1,25 @@
+[
+  {
+    "id": 1,
+    "name": "ةحتافلا",
+    "transliteration": "Al-Fatihah",
+    "translation": "Pembukaan",
+    "type": "meccan",
+    "total_verses": 2,
+    "verses": [
+      {"id": 1, "text": "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ", "translation": "Dengan nama Allah Yang Maha Pengasih, Maha Penyayang."},
+      {"id": 2, "text": "الْحَمْدُ لِلَّهِ رَبِّ الْعَلَمِينَ", "translation": "Segala puji bagi Allah, Tuhan seluruh alam."}
+    ]
+  },
+  {
+    "id": 2,
+    "name": "ةرقبلا",
+    "transliteration": "Al-Baqarah",
+    "translation": "Sapi",
+    "type": "medinan",
+    "total_verses": 1,
+    "verses": [
+      {"id": 183, "text": "يَا أَيُّهَا الَّذِينَ آمَنُوا", "translation": "Wahai orang-orang yang beriman."}
+    ]
+  }
+]

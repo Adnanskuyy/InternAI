@@ -27,10 +27,7 @@ def test_refusal_questions_target_unavailable_sources_only():
     for q in QUESTIONS:
         if q["expected_refusal"]:
             assert q["expected"] == [], f"{q['id']}: refusal question has expected docs"
-            assert all(
-                src in ("fathul_qarib", "fathul_muin")
-                for src in q.get("asked_sources", [])
-            ) or "fathul" in q["question"].lower(), f"{q['id']}: refusal reason unclear"
+            assert "fathul" in q["question"].lower(), f"{q['id']}: refusal reason unclear"
 
 
 def test_grades_use_known_tiers():

@@ -41,6 +41,21 @@ def test_validate_raw_count_gate():
     assert any("expected 97 records" in e for e in errors)
 
 
+def test_non_numeric_book_file_is_skipped_and_reported(tmp_path):
+    (tmp_path / "bukhari_1.json").write_text(json.dumps([{
+        "reference": "Sahih al-Bukhari 1", "arabic": "x", "english": "y", "indonesian": "z",
+    }]), encoding="utf-8")
+    (tmp_path / "bukhari_notes.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "bukhari_.json").write_text("[]", encoding="utf-8")
+
+    errors = BukhariAdapter().validate_raw(tmp_path)  # must return, never raise
+
+    assert any("bukhari_notes.json" in e for e in errors)
+    assert any("bukhari_.json" in e for e in errors)
+    docs = list(BukhariAdapter().iter_documents(tmp_path))
+    assert [d.source_id for d in docs] == ["bukhari:book-1:row-1"]
+
+
 def test_iter_documents_suffix_safe_ids():
     docs = list(BukhariAdapter().iter_documents(FIXTURE_DIR))
     assert len(docs) == 3

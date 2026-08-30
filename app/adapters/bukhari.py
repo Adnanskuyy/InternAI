@@ -13,11 +13,24 @@ BOOK_HADITH_RE = re.compile(r"Book\s+(\d+),\s*Hadith\s+(\d+)", re.I)
 REQUIRED_FIELDS = ("reference", "arabic", "english", "indonesian")
 
 
-def _book_files(directory: Path) -> list[Path]:
-    return sorted(
-        directory.glob("bukhari_*.json"),
-        key=lambda p: int(p.stem.split("_")[1]),
-    )
+def _book_number(stem: str) -> Optional[int]:
+    try:
+        return int(stem.split("_")[1])
+    except (IndexError, ValueError):
+        return None
+
+
+def _book_files(directory: Path) -> tuple[list[Path], list[str]]:
+    numbered: list[tuple[int, Path]] = []
+    errors: list[str] = []
+    for p in directory.glob("bukhari_*.json"):
+        no = _book_number(p.stem)
+        if no is None or no <= 0:
+            errors.append(f"{p.name}: non-numeric book file number, skipped")
+        else:
+            numbered.append((no, p))
+    numbered.sort(key=lambda pair: pair[0])
+    return [p for _, p in numbered], errors
 
 
 class BukhariAdapter:
@@ -33,12 +46,13 @@ class BukhariAdapter:
         errors: list[str] = []
         if not path.is_dir():
             return [f"{path}: not a directory"]
-        files = _book_files(path)
+        files, file_errors = _book_files(path)
+        errors.extend(file_errors)
         if expected_files is not None:
             for no in range(1, expected_files + 1):
                 if not (path / f"bukhari_{no}.json").exists():
                     errors.append(f"missing file bukhari_{no}.json")
-            if files and int(files[0].stem.split("_")[1]) != 1:
+            if files and _book_number(files[0].stem) != 1:
                 errors.append(f"first file is {files[0].name}, expected bukhari_1.json")
         total_records = 0
         for file_path in files:
@@ -61,8 +75,9 @@ class BukhariAdapter:
         return errors
 
     def iter_documents(self, path: Path) -> Iterator[NormalizedDocument]:
-        for file_path in _book_files(path):
-            book_file_no = int(file_path.stem.split("_")[1])
+        files, _ = _book_files(path)
+        for file_path in files:
+            book_file_no = _book_number(file_path.stem)
             rows = load_json(file_path)
             for row_no, item in enumerate(rows, start=1):
                 raw_ref = item["reference"]

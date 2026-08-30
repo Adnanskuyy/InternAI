@@ -24,7 +24,7 @@
 - [x] Branch `v2-rebuild` created; v1 implementation removed.
 - [x] `docs/pedoman.md` (canonical Pedoman), spec, and this plan committed.
 - [x] LaTeX handbook `docs/handbook/` (Technology / Implementation / Evaluation) written and compiled.
-- [ ] **W1–W2 pre-work:** upgrade `evaluation/questions.json` to graded relevance tiers (exact / topical near-dup / wrong) and add nDCG support to the metric layer — **before** retrieval work.
+- [x] **W1–W2 pre-work:** upgrade `evaluation/questions.json` to graded relevance tiers (exact / topical near-dup / wrong) and add nDCG support to the metric layer — **before** retrieval work.
 
 ---
 
@@ -32,12 +32,12 @@
 
 **Deliverable:** raw validators, Quran/Bukhari adapters, source registry, validation CLI.
 
-- [ ] Task 1.1: Raw source validators — `validate_sources.py` (114 surahs / 6.236 ayat per Quran file; 97 Bukhari files / 7.277 records; required fields; unique source_ids). TDD.
-- [ ] Task 1.2: `NormalizedDocument` (pydantic) + `SourceAdapter` Protocol (§7, §13).
-- [ ] Task 1.3: `QuranAdapter` (§8) — safe `source_id` `quran:{surah}:{verse}`, reference `QS. {transliteration}[{id}]:{verse}`, metadata.
-- [ ] Task 1.4: `BukhariAdapter` (§9) — `bukhari:book-{n}:row-{n}`, suffix-safe (`690b` never integer-parsed), parsed refs kept as metadata only.
-- [ ] Task 1.5: `config/sources.json` registry (§14) — quran_id/quran_en/bukhari enabled; fathul_qarib/fathul_muin disabled stubs.
-- [ ] Task 1.6: Re-audit graded golden set (Week 0 pre-work) + regression test.
+- [x] Task 1.1: Raw source validators — `validate_sources.py` (114 surahs / 6.236 ayat per Quran file; 97 Bukhari files / 7.277 records; required fields; unique source_ids). TDD.
+- [x] Task 1.2: `NormalizedDocument` (pydantic) + `SourceAdapter` Protocol (§7, §13).
+- [x] Task 1.3: `QuranAdapter` (§8) — safe `source_id` `quran:{surah}:{verse}`, reference `QS. {transliteration}[{id}]:{verse}`, metadata.
+- [x] Task 1.4: `BukhariAdapter` (§9) — `bukhari:book-{n}:row-{n}`, suffix-safe (`690b` never integer-parsed), parsed refs kept as metadata only.
+- [x] Task 1.5: `config/sources.json` registry (§14) — quran_id/quran_en/bukhari enabled; fathul_qarib/fathul_muin disabled stubs.
+- [x] Task 1.6: Re-audit graded golden set (Week 0 pre-work) + regression test.
 
 **Verification:** `uv run pytest`; `uv run python scripts/validate_sources.py` exit 0.
 

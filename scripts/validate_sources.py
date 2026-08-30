@@ -28,9 +28,18 @@ def run_audit(root: Path, config_path: Path) -> bool:
             kwargs, extra = {}, ""
 
         errors = adapter.validate_raw(resolved.path, **kwargs)
-        doc_count = sum(1 for _ in adapter.iter_documents(resolved.path))
+        if errors:
+            doc_count = None
+            doc_summary = "skipped (validation errors)"
+        else:
+            try:
+                doc_count = sum(1 for _ in adapter.iter_documents(resolved.path))
+                doc_summary = str(doc_count)
+            except Exception as exc:
+                doc_summary = f"error (count failed: {type(exc).__name__})"
+                errors.append(f"document count failed: {type(exc).__name__}")
         status = "OK" if not errors else "FAIL"
-        print(f"[{resolved.source_id}] {status} docs={doc_count}{extra} errors={len(errors)}")
+        print(f"[{resolved.source_id}] {status} docs={doc_summary}{extra} errors={len(errors)}")
         for err in errors[:MAX_PRINTED_ERRORS]:
             print(f"  - {err}")
         if len(errors) > MAX_PRINTED_ERRORS:

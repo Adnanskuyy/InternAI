@@ -78,3 +78,11 @@ All verification steps pass (Task 9, run twice end-to-end after a fix to the CLI
 - Embedding client; Qdrant indexing (dense + sparse, 1 ayat / 1 hadith = 1 doc, §12).
 - `build_index.py` CLI.
 - **Carry-over decision needed:** the quran id/en id collision requires an index-side namespace decision (composite ids or per-source collections/named payloads).
+
+### Final review notes (carry-overs for later weeks)
+
+The final whole-branch review verified Week 1 DoD complete and triaged all deferred minors as acceptable; the items below must land before their consuming week:
+
+- **Week 2:** make `QuranAdapter` fail loudly on unknown language values (a config typo like `"EN"` currently yields documents with neither translation, silently) — required before `search_text` composition/indexing. Add the two untested `app/adapters/base.py` branches (OSError wrap path, `parse_optional` int-group success) when the file is next touched. Add `len(files) != expected_files` check for extra Bukhari files.
+- **Week 3:** add a `k <= 0` guard to `recall_at_k` (negative k slices from the tail) before the eval harness consumes it.
+- **When the third adapter (kitab) arrives:** replace class-name string dispatch in the CLI with a gate mapping on `ResolvedSource` (or `type(adapter)` dispatch), and annotate `ResolvedSource.adapter` with the `SourceAdapter` Protocol.

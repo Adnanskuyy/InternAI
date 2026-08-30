@@ -13,7 +13,7 @@ class RawSourceError(Exception):
 def load_json(path: Path) -> list:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RawSourceError(f"cannot load {path}: {exc}") from exc
     if not isinstance(data, list):
         raise RawSourceError(f"{path}: root must be a list, got {type(data).__name__}")
@@ -24,7 +24,7 @@ def parse_optional(
     pattern: re.Pattern,
     text: str,
     group: Union[int, tuple[int, ...]] = 1,
-):
+) -> str | tuple | None:
     match = pattern.search(text)
     if match is None:
         return None

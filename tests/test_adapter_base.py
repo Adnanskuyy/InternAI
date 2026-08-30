@@ -26,6 +26,13 @@ def test_load_json_rejects_malformed_json(tmp_path):
         load_json(p)
 
 
+def test_load_json_wraps_undecodable_bytes(tmp_path):
+    p = tmp_path / "latin1.json"
+    p.write_bytes(b'["caf\xe9"]')
+    with pytest.raises(RawSourceError):
+        load_json(p)
+
+
 def test_parse_optional_match():
     m = re.compile(r"Sahih al-Bukhari\s+(\d+)([a-z]?)")
     assert parse_optional(m, "Sahih al-Bukhari 690b stuff", (1, 2)) == ("690", "b")

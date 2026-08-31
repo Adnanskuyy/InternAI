@@ -41,12 +41,17 @@ BM25 sparse via fastembed), the Qdrant indexer (6 named vectors), and the
 3. **Deterministic point IDs.** Qdrant IDs must be uint or UUID; we use
    `uuid5(NAMESPACE_URL, "islamic-rag:{source_id}")` so rebuilds are idempotent
    (upsert overwrites the same id) and `source_id` remains the single identity.
-4. **Embedding via fastembed, pinned.** Dense: `intfloat/multilingual-e5-base`
-   (768-dim, multilingual; fastembed applies E5 `passage:`/`query:` prefixes
-   automatically). Sparse: `Qdrant/bm25` with server-side `Modifier.IDF`.
-   `fastembed` is pinned to the installed `0.8.0` (v1 hygiene: sparse vectors are
-   version-dependent). Encoders sit behind `DenseEncoder`/`SparseEncoder` protocols;
-   tests use deterministic stubs, so the fast suite never downloads models.
+4. **Dense embedding via sentence-transformers; sparse via fastembed.** 
+   *Change record (2026-08-31, user-approved):* fastembed 0.8.0's model registry
+   does not include `intfloat/multilingual-e5-base` (only `multilingual-e5-large`,
+   1024-dim — verified empirically), so the dense encoder is implemented with
+   `sentence-transformers` (already a project dependency, GPU-capable) loading the
+   plan's exact model `intfloat/multilingual-e5-base` (768-dim, v1-baseline
+   comparable). E5 prefixes are applied explicitly: `passage: ` for documents in
+   `STDense.embed`, `query: ` for queries in Week 3. Sparse stays fastembed
+   `Qdrant/bm25` with server-side `Modifier.IDF`. `fastembed` remains pinned to
+   `0.8.0`. Encoders sit behind `DenseEncoder`/`SparseEncoder` protocols; tests use
+   deterministic stubs, so the fast suite never downloads models.
 5. **Qdrant server (user-run), client-agnostic indexer.** The indexer takes any
    `QdrantClient`. The CLI defaults to `--url http://localhost:6333` (env
    `QDRANT_URL`); a fresh collection `islamic-sources-v2` is created. Old v1
@@ -68,7 +73,7 @@ BM25 sparse via fastembed), the Qdrant indexer (6 named vectors), and the
 ```text
 app/indexing/
 ├── normalizer.py        # IndexedDocument, normalize_sources() (§11 + F3 fields + quran merge)
-├── embedding.py         # DenseEncoder/SparseEncoder protocols, FastembedDense, FastembedBM25
+├── embedding.py         # DenseEncoder/SparseEncoder protocols, STDense, FastembedBM25
 └── indexer.py           # ensure_collection, index_documents, point_id, IndexStats
 scripts/
 └── build_index.py       # CLI: validate -> normalize -> embed -> upsert -> verify (importable)

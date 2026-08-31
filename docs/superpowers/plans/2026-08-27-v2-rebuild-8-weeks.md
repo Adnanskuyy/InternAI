@@ -6,7 +6,7 @@
 
 **Architecture:** Raw read-only source truth → adapters → `NormalizedDocument` → Qdrant index (dense + sparse vectors) → exact + BM25 + vector retrieval → RRF fusion → (measured-optional) rerank → evidence → structured answer + claim/citation verification → FastAPI multi-turn API. Follow-up turns re-retrieve.
 
-**Tech Stack:** Python 3.13 + uv, pydantic v2, pytest, Qdrant, fastembed (E5 multilingual), BM25 sparse vectors, FastAPI/uvicorn, OpenAI-compatible LLM client, Docker. Handbook compiled with `latexmk -xelatex`.
+**Tech Stack:** Python 3.13 + uv, pydantic v2, pytest, Qdrant, sentence-transformers (E5 dense; change record 2026-08-31: fastembed cannot load `intfloat/multilingual-e5-base`), fastembed (BM25 sparse vectors), FastAPI/uvicorn, OpenAI-compatible LLM client, Docker. Handbook compiled with `latexmk -xelatex`.
 
 ## Global Constraints
 

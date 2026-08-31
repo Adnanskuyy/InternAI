@@ -322,7 +322,7 @@ git commit -m "feat(w2): normalizer with §11 search_text, per-language fields, 
 **Interfaces:**
 - `DenseEncoder` Protocol: `model_name: str`, `dim: int`, `embed(texts: list[str]) -> list[list[float]]`.
 - `SparseEncoder` Protocol: `model_name: str`, `encode(texts: list[str]) -> list[SparseVector]` (`qdrant_client.models.SparseVector`).
-- `FastembedDense(model_name="intfloat/multilingual-e5-base")` — `dim = 768` as a class constant (no model load needed to know it); wraps `fastembed.TextEmbedding` lazily on first `embed()`; fastembed applies E5 `passage:` prefixes automatically for `.embed()`.
+- `STDense(model_name="intfloat/multilingual-e5-base")` — `dim = 768` as a class constant (no model load needed to know it); wraps `sentence_transformers.SentenceTransformer` lazily on first `embed()`; prepends the E5 `passage: ` prefix to each text explicitly (change record: fastembed 0.8.0 cannot load this model — see spec decision 4).
 - `FastembedBM25(model_name="Qdrant/bm25")` — wraps `fastembed.SparseTextEmbedding` lazily; converts `SparseEmbedding` → `SparseVector(indices, values)`.
 - `tests/stubs.py` — `StubDense(dim=8)`: deterministic vector per text (hash-seeded, L2-normalized); `StubSparse`: whitespace-token → `SparseVector(indices=sorted stable hashes, values=[1.0,...])`. Both must produce identical output across runs (deterministic).
 
@@ -331,12 +331,12 @@ git commit -m "feat(w2): normalizer with §11 search_text, per-language fields, 
 ```python
 from qdrant_client.models import SparseVector
 
-from app.indexing.embedding import FastembedBM25, FastembedDense
+from app.indexing.embedding import FastembedBM25, STDense
 from tests.stubs import StubDense, StubSparse
 
 
 def test_fastembed_defaults_and_dim_without_loading_models():
-    dense = FastembedDense()
+    dense = STDense()
     assert dense.model_name == "intfloat/multilingual-e5-base"
     assert dense.dim == 768
     assert FastembedBM25().model_name == "Qdrant/bm25"
@@ -351,12 +351,16 @@ def test_stub_dense_is_deterministic_and_normalized():
 
 def test_stub_sparse_is_deterministic():
     s = StubSparse()
-    v1 = s.encode(["bismillah"; ][0:0] or ["bismillah two words"])  # keep simple; see note
-    v2 = s.encode(["bismillah two words"])
-    assert v1 == v2 and isinstance(v1[0], SparseVector)
+    text = "bismillah two words"
+    v1 = s.encode([text])
+    v2 = s.encode([text])
+    assert v1 == v2
+    assert isinstance(v1[0], SparseVector)
+    assert v1[0].indices and v1[0].values
+    assert len(v1[0].indices) == len(v1[0].values)
 ```
 
-(Write clean, simple versions of these two tests — no clever slicing. The stub sparse test just asserts determinism + type + non-empty indices for a multi-word text.)
+(Keep these tests simple and literal — no clever slicing.)
 
 - [ ] **Step 2:** `uv run pytest tests/test_embedding.py -v` → FAIL.
 
@@ -382,9 +386,10 @@ class SparseEncoder(Protocol):
     def encode(self, texts: list[str]) -> list[SparseVector]: ...
 
 
-class FastembedDense:
+class STDense:
     model_name = DENSE_MODEL
     dim = 768
+    PASSAGE_PREFIX = "passage: "
 
     def __init__(self, model_name: str = DENSE_MODEL):
         self.model_name = model_name
@@ -392,9 +397,12 @@ class FastembedDense:
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if self._model is None:
-            from fastembed import TextEmbedding
-            self._model = TextEmbedding(model_name=self.model_name)
-        return [list(vec) for vec in self._model.embed(texts)]
+            from sentence_transformers import SentenceTransformer
+            self._model = SentenceTransformer(self.model_name)
+        return [list(map(float, vec)) for vec in self._model.encode(
+            [self.PASSAGE_PREFIX + t for t in texts], normalize_embeddings=True,
+            show_progress_bar=False,
+        )]
 
 
 class FastembedBM25:
@@ -729,7 +737,7 @@ import requests
 from qdrant_client import QdrantClient
 
 from app.adapters.registry import load_registry
-from app.indexing.embedding import FastembedBM25, FastembedDense
+from app.indexing.embedding import FastembedBM25, STDense
 from app.indexing.indexer import index_documents, point_id, validate_index
 from app.indexing.normalizer import normalize_sources
 
@@ -759,7 +767,7 @@ def test_real_normalize_counts_and_unique_ids():
 
 
 def test_real_encoders_smoke():
-    dense = FastembedDense()
+    dense = STDense()
     vecs = dense.embed(["bismillah", "sepuluh"])
     assert len(vecs) == 2 and len(vecs[0]) == dense.dim == 768
     sparse = FastembedBM25().encode(["kitab shalat"])
@@ -771,7 +779,7 @@ def test_real_build_to_server():
         pytest.skip(f"Qdrant server not reachable at {URL}")
     client = QdrantClient(url=URL)
     stats = index_documents(client, COLLECTION, normalize_sources(load_registry(CONFIG, ROOT)),
-                            FastembedDense(), FastembedBM25(), batch_size=256)
+                            STDense(), FastembedBM25(), batch_size=256)
     assert stats.points == 13513
     assert all(v == 13513 for v in stats.dense_counts.values())
     assert all(v == 13513 for v in stats.sparse_counts.values())

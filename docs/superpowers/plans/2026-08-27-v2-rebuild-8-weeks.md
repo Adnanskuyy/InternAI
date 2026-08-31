@@ -53,7 +53,9 @@
 
 **Decision note (from v1 F3):** split per-language search fields so Arabic/Indonesian/English queries can target the right field; route by detected language. This is part of retrieval (W3/W4), but the *index schema* is prepared here.
 
-**Verification:** index contains 19.749 points (13.920 Quran ayat ID+EN... recount on real corpus) + 7.277 Bukhari; dense vectors match source hashes.
+**Schema decision (2026-08-31):** Quran id/en docs are merged by `source_id` into one point carrying both translations (schema A); per-language named vectors (`dense`/`sparse` × `ar`/`id`/`en`) implemented now per v1 F3. See `docs/superpowers/specs/2026-08-31-week2-normalization-index-design.md`.
+
+**Verification:** index contains 13.513 points (6.236 merged Quran ayat + 7.277 Bukhari) — one point per unique `source_id`, 6 named vectors (dense+sparse × ar/id/en); dense/sparse vectors match source text.
 
 ## Week 3 — Retrieval (Pedoman §29 W3; §§18–20, 27)
 

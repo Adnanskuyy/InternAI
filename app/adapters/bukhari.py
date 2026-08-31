@@ -48,6 +48,8 @@ class BukhariAdapter:
             return [f"{path}: not a directory"]
         files, file_errors = _book_files(path)
         errors.extend(file_errors)
+        if expected_files is not None and len(files) != expected_files:
+            errors.append(f"expected {expected_files} files, found {len(files)}")
         if expected_files is not None:
             for no in range(1, expected_files + 1):
                 if not (path / f"bukhari_{no}.json").exists():

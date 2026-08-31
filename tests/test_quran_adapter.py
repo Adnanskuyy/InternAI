@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from app.adapters.quran import QuranAdapter
 
 FIXTURE = Path("tests/fixtures/source_truth/quran-fixture-id.json")
@@ -74,3 +76,8 @@ def test_iter_documents_english_file():
     en = list(QuranAdapter(language="en").iter_documents(
         Path("tests/fixtures/source_truth/quran-fixture-en.json")))
     assert all(d.english is not None and d.indonesian is None for d in en)
+
+
+def test_unknown_language_raises():
+    with pytest.raises(ValueError):
+        QuranAdapter(language="EN")

@@ -27,6 +27,15 @@ def test_validate_raw_reports_missing_file():
     assert any("bukhari_3.json" in e for e in errors)
 
 
+def test_validate_raw_reports_extra_files(tmp_path):
+    (tmp_path / "bukhari_1.json").write_text(
+        json.dumps([{"reference": "Sahih al-Bukhari 1", "arabic": "x", "english": "y", "indonesian": "z"}]),
+        encoding="utf-8")
+    (tmp_path / "bukhari_2.json").write_text("[]", encoding="utf-8")
+    errors = BukhariAdapter().validate_raw(tmp_path, expected_files=1)
+    assert any("expected 1 files" in e and "found 2" in e for e in errors)
+
+
 def test_validate_raw_reports_empty_field(tmp_path):
     book = tmp_path / "bukhari_1.json"
     book.write_text(json.dumps([{

@@ -33,6 +33,11 @@ def test_load_json_wraps_undecodable_bytes(tmp_path):
         load_json(p)
 
 
+def test_load_json_wraps_missing_file_oserror(tmp_path):
+    with pytest.raises(RawSourceError):
+        load_json(tmp_path / "nope.json")
+
+
 def test_parse_optional_match():
     m = re.compile(r"Sahih al-Bukhari\s+(\d+)([a-z]?)")
     assert parse_optional(m, "Sahih al-Bukhari 690b stuff", (1, 2)) == ("690", "b")
@@ -41,3 +46,8 @@ def test_parse_optional_match():
 def test_parse_optional_no_match_returns_none():
     m = re.compile(r"zzz(\d+)")
     assert parse_optional(m, "nothing here") is None
+
+
+def test_parse_optional_int_group_returns_str():
+    m = re.compile(r"Book\s+(\d+),\s*Hadith\s+(\d+)")
+    assert parse_optional(m, "Book 89, Hadith 16", 2) == "16"

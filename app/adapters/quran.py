@@ -12,6 +12,8 @@ class QuranAdapter:
     source_name = "Al-Quran"
 
     def __init__(self, language: str):
+        if language not in ("id", "en"):
+            raise ValueError(f"unknown language: {language!r}")
         self.language = language
 
     def validate_raw(

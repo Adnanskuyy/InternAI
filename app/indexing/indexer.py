@@ -97,7 +97,19 @@ def _upsert(
     sparse_by_pos: dict[int, dict[str, SparseVector]] = {}
     for lang, positions in lang_positions.items():
         texts = [getattr(batch[i], f"search_{lang}") for i in positions]
-        for i, dvec, svec in zip(positions, dense.embed(texts), sparse.encode(texts)):
+        dense_out = dense.embed(texts)
+        sparse_out = sparse.encode(texts)
+        if len(dense_out) != len(texts):
+            raise ValueError(
+                f"dense encoder {dense.model_name} returned {len(dense_out)} vectors "
+                f"for {len(texts)} {lang} texts"
+            )
+        if len(sparse_out) != len(texts):
+            raise ValueError(
+                f"sparse encoder {sparse.model_name} returned {len(sparse_out)} encodings "
+                f"for {len(texts)} {lang} texts"
+            )
+        for i, dvec, svec in zip(positions, dense_out, sparse_out):
             dense_by_pos.setdefault(i, {})[f"dense_{lang}"] = dvec
             sparse_by_pos.setdefault(i, {})[f"sparse_{lang}"] = svec
         stats.dense_counts[f"dense_{lang}"] += len(positions)

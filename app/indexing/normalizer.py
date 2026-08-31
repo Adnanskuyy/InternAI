@@ -51,7 +51,7 @@ def _indexed(doc: NormalizedDocument, source_key: str) -> IndexedDocument:
 
 
 def _merge_quran(by_id: dict[str, list[tuple[str, NormalizedDocument]]]) -> Iterator[IndexedDocument]:
-    for source_id, entries in by_id.items():
+    for entries in by_id.values():
         base_key, base = entries[0]
         sources = {base_key}
         raw_locators = [base.raw_locator]

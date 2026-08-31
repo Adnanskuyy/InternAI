@@ -6,6 +6,12 @@ from qdrant_client.local.qdrant_local import QdrantLocal
 from qdrant_client.models import PayloadIndexInfo, PayloadSchemaType
 
 
+# Test-only shim: qdrant-client local mode no-ops create_payload_index and hardcodes
+# payload_schema={}, so this shim tracks requested payload indexes so the indexer's schema
+# assertion runs serverless. Production/remote clients are unaffected; this depends on
+# qdrant-client internals — revisit on version bumps.
+
+
 def _track_payload_index(self, collection_name, field_name, field_schema=None, field_type=None, **kwargs):
     schema = field_schema if field_schema is not None else field_type
     if isinstance(schema, dict):

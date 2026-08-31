@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from app.adapters.registry import load_registry
-from app.indexing.normalizer import IndexedDocument, normalize_sources
+from app.indexing.normalizer import normalize_sources
 
 ROOT = Path("tests/fixtures/source_truth")
 

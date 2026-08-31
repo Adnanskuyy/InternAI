@@ -30,10 +30,10 @@
 
 - [x] **Step 1:** Write the spec (done).
 - [x] **Step 2:** Write this plan (done).
-- [ ] **Step 3:** Amend the 8-week plan Week 2 block: replace the verification line with
+- [x] **Step 3:** Amend the 8-week plan Week 2 block: replace the verification line with
   `**Verification:** index contains 13.513 points (6.236 merged Quran ayat + 7.277 Bukhari) — one point per unique source_id, 6 named vectors (dense+sparse × ar/id/en); dense/sparse vectors match source hashes/fields.` and extend the decision note with: `Schema decision (2026-08-31): Quran id/en docs are merged by source_id into one point carrying both translations (schema A); per-language named vectors ar/id/en implemented now per v1 F3.`
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/superpowers/specs/2026-08-31-week2-normalization-index-design.md docs/superpowers/plans/2026-08-31-week2-normalization-index.md docs/superpowers/plans/2026-08-27-v2-rebuild-8-weeks.md
@@ -52,7 +52,7 @@ git commit -m "docs(w2): week 2 spec + implementation plan"
 - `QuranAdapter(language: str)` raises `ValueError` on `language not in {"id","en"}` (constructor — config typos must fail loudly; `validate_raw`'s "never raises" contract is about data errors, unchanged).
 - `BukhariAdapter.validate_raw(..., expected_files=N)` errors when `len(files) != N` (missing **and extra** files).
 
-- [ ] **Step 1: Write failing tests** — add to `tests/test_quran_adapter.py`:
+- [x] **Step 1: Write failing tests** — add to `tests/test_quran_adapter.py`:
 
 ```python
 import pytest
@@ -87,13 +87,13 @@ def test_parse_optional_int_group_returns_str():
     assert parse_optional(m, "Book 89, Hadith 16", 2) == "16"
 ```
 
-- [ ] **Step 2:** Run `uv run pytest tests/test_quran_adapter.py tests/test_bukhari_adapter.py tests/test_adapter_base.py -v` → the 3 new tests fail.
+- [x] **Step 2:** Run `uv run pytest tests/test_quran_adapter.py tests/test_bukhari_adapter.py tests/test_adapter_base.py -v` → the 3 new tests fail.
 
-- [ ] **Step 3: Minimal impl** — `QuranAdapter.__init__`: `if language not in ("id", "en"): raise ValueError(f"unknown language: {language!r}")`. In `BukhariAdapter.validate_raw`, after globbing, `if expected_files is not None and len(files) != expected_files: errors.append(f"expected {expected_files} files, found {len(files)}")`. (base.py impl already correct — tests only.)
+- [x] **Step 3: Minimal impl** — `QuranAdapter.__init__`: `if language not in ("id", "en"): raise ValueError(f"unknown language: {language!r}")`. In `BukhariAdapter.validate_raw`, after globbing, `if expected_files is not None and len(files) != expected_files: errors.append(f"expected {expected_files} files, found {len(files)}")`. (base.py impl already correct — tests only.)
 
-- [ ] **Step 4:** Re-run the three test files → all pass. Then `uv run pytest -v` → full fast suite green.
+- [x] **Step 4:** Re-run the three test files → all pass. Then `uv run pytest -v` → full fast suite green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add app/adapters tests
@@ -118,7 +118,7 @@ git commit -m "fix(w2): loud Quran language guard + Bukhari extra-file gate + ba
 
 **Merge rules (spec §Quran merge rules):** first doc per `source_id` is the base (id file, config order); counterpart fills `english`; `raw_locator = [base.raw_locator, other.raw_locator]`; `metadata` = base metadata with `metadata["languages"] = sorted([base.metadata["language"], other.metadata["language"]])` and the per-file `language` key removed; conflicting duplicates keep the base value. A never-matched doc is still yielded as-is. `sources` = sorted registry source ids contributing to the doc.
 
-- [ ] **Step 1: Write the failing test** — `tests/test_normalizer.py`
+- [x] **Step 1: Write the failing test** — `tests/test_normalizer.py`
 
 ```python
 import json
@@ -204,9 +204,9 @@ def test_all_indexed_docs_have_search_text(tmp_path):
     assert all(d.search_text for d in _docs(tmp_path))
 ```
 
-- [ ] **Step 2:** `uv run pytest tests/test_normalizer.py -v` → FAIL (`ModuleNotFoundError: No module named 'app.indexing.normalizer'`).
+- [x] **Step 2:** `uv run pytest tests/test_normalizer.py -v` → FAIL (`ModuleNotFoundError: No module named 'app.indexing.normalizer'`).
 
-- [ ] **Step 3: Minimal impl** — `app/indexing/normalizer.py`
+- [x] **Step 3: Minimal impl** — `app/indexing/normalizer.py`
 
 ```python
 from typing import Iterable, Iterator, Optional
@@ -300,9 +300,9 @@ def normalize_sources(resolved: Iterable[ResolvedSource]) -> Iterator[IndexedDoc
 
 Note: `source_type` on `IndexedDocument` may be typed `Literal["quran","hadith","kitab"]` — match the W1 model. Adjust `_merge_quran` so `compose_search_text` sees the merged base (it does: template keys come from the base doc). If the Quran template test fails because `metadata["surah_name"]` was dropped by the language merge, keep all non-`language` base metadata keys (the impl above does).
 
-- [ ] **Step 4:** `uv run pytest tests/test_normalizer.py -v` → 6 passed. Then `uv run pytest -v` → full suite green.
+- [x] **Step 4:** `uv run pytest tests/test_normalizer.py -v` → 6 passed. Then `uv run pytest -v` → full suite green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add app/indexing/normalizer.py tests/test_normalizer.py
@@ -326,7 +326,7 @@ git commit -m "feat(w2): normalizer with §11 search_text, per-language fields, 
 - `FastembedBM25(model_name="Qdrant/bm25")` — wraps `fastembed.SparseTextEmbedding` lazily; converts `SparseEmbedding` → `SparseVector(indices, values)`.
 - `tests/stubs.py` — `StubDense(dim=8)`: deterministic vector per text (hash-seeded, L2-normalized); `StubSparse`: whitespace-token → `SparseVector(indices=sorted stable hashes, values=[1.0,...])`. Both must produce identical output across runs (deterministic).
 
-- [ ] **Step 1: Write the failing test** — `tests/test_embedding.py`
+- [x] **Step 1: Write the failing test** — `tests/test_embedding.py`
 
 ```python
 from qdrant_client.models import SparseVector
@@ -362,9 +362,9 @@ def test_stub_sparse_is_deterministic():
 
 (Keep these tests simple and literal — no clever slicing.)
 
-- [ ] **Step 2:** `uv run pytest tests/test_embedding.py -v` → FAIL.
+- [x] **Step 2:** `uv run pytest tests/test_embedding.py -v` → FAIL.
 
-- [ ] **Step 3: Minimal impl** — `app/indexing/embedding.py` with lazy singleton models:
+- [x] **Step 3: Minimal impl** — `app/indexing/embedding.py` with lazy singleton models:
 
 ```python
 from typing import Protocol
@@ -457,11 +457,11 @@ class StubSparse:
         return out
 ```
 
-- [ ] **Step 4: Pin fastembed** — in `pyproject.toml` change `"fastembed>=0.6"` → `"fastembed==0.8.0"`, run `uv lock`, then `uv run python -c "import fastembed; print(fastembed.__version__ if hasattr(fastembed,'__version__') else 'ok')"` (no big downloads expected — 0.8.0 already installed).
+- [x] **Step 4: Pin fastembed** — in `pyproject.toml` change `"fastembed>=0.6"` → `"fastembed==0.8.0"`, run `uv lock`, then `uv run python -c "import fastembed; print(fastembed.__version__ if hasattr(fastembed,'__version__') else 'ok')"` (no big downloads expected — 0.8.0 already installed).
 
-- [ ] **Step 5:** `uv run pytest tests/test_embedding.py -v` → pass; `uv run pytest -v` → full suite green.
+- [x] **Step 5:** `uv run pytest tests/test_embedding.py -v` → pass; `uv run pytest -v` → full suite green.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/indexing/embedding.py tests/stubs.py tests/test_embedding.py pyproject.toml uv.lock
@@ -484,7 +484,7 @@ git commit -m "feat(w2): embedding protocols + fastembed dense/BM25 impls, pin f
   - `index_documents(client, name, docs: Iterable[IndexedDocument], dense: DenseEncoder, sparse: SparseEncoder, batch_size: int = 256, recreate: bool = True) -> IndexStats` — buffers `batch_size` docs; per batch, per language, embeds only non-empty fields; each `PointStruct` carries only the vectors present; `client.upsert(..., wait=True)`; returns `IndexStats(points: int, dense_counts: dict[str, int], sparse_counts: dict[str, int])`.
   - `validate_index(client, name, expected_points: int) -> bool` — `client.count(name, exact=True).count == expected_points`.
 
-- [ ] **Step 1: Write the failing test** — `tests/test_indexer.py`
+- [x] **Step 1: Write the failing test** — `tests/test_indexer.py`
 
 ```python
 import json
@@ -558,9 +558,9 @@ def test_point_id_matches_uuid5_and_payload_roundtrip(tmp_path):
                                         "sparse_ar", "sparse_id", "sparse_en"}
 ```
 
-- [ ] **Step 2:** `uv run pytest tests/test_indexer.py -v` → FAIL.
+- [x] **Step 2:** `uv run pytest tests/test_indexer.py -v` → FAIL.
 
-- [ ] **Step 3: Minimal impl** — `app/indexing/indexer.py` (key sketch; complete it):
+- [x] **Step 3: Minimal impl** — `app/indexing/indexer.py` (key sketch; complete it):
 
 ```python
 import uuid
@@ -630,9 +630,9 @@ def _upsert(client, name, batch, dense, sparse, stats):
 
 Complete `_upsert` carefully: embed each language's non-empty texts **once** (`dense.embed(texts)` / `sparse.encode(texts)`), map results back to the docs that had them, and count per-vector stats. Payload: use `doc.model_dump()` (pydantic v2). `raw_locator` may be dict or list — Qdrant JSON-serializes both.
 
-- [ ] **Step 4:** `uv run pytest tests/test_indexer.py -v` → 4 passed; `uv run pytest -v` → suite green.
+- [x] **Step 4:** `uv run pytest tests/test_indexer.py -v` → 4 passed; `uv run pytest -v` → suite green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add app/indexing/indexer.py tests/test_indexer.py
@@ -651,7 +651,7 @@ git commit -m "feat(w2): Qdrant indexer with per-language named vectors and idem
 - Consumes: `run_audit` from `scripts.validate_sources`, `load_registry`, `normalize_sources`, `index_documents`, `validate_index`, encoders.
 - Produces: `build_index(client, collection_name, root, config_path, batch_size=256, recreate=True, dense=None, sparse=None) -> IndexStats` — runs `run_audit(root, config_path)` first (aborts with `BuildError` if False), then normalizes, indexes, and asserts `stats.points == docs_seen` before returning. `main(argv=None) -> int` builds a `QdrantClient(url=...)` (default `--url` `http://localhost:6333`, env `QDRANT_URL` override) + real fastembed encoders; prints ASCII summary lines (`[build] collection=... points=... dense_ar=... ...`), never Arabic; returns 0/1. Arguments: `--url`, `--collection` (default `islamic-sources-v2`), `--source-root` (default `source_truth`), `--config` (default `config/sources.json`), `--batch-size` (default 256), `--no-recreate`.
 
-- [ ] **Step 1: Write the failing test** — `tests/test_build_cli.py`
+- [x] **Step 1: Write the failing test** — `tests/test_build_cli.py`
 
 ```python
 import json
@@ -706,13 +706,13 @@ def test_main_returns_nonzero_without_server(tmp_path, monkeypatch):
 
 Note: the third test exercises connection-failure handling — `main` must catch connection errors and return 1 with a clear ASCII message (the real encoders may not even load if validation fails first; order the flow so `run_audit` runs before the Qdrant connection is used, and wrap client creation/connectivity in try/except). Keep the real-encoder construction inside `main` lazy or after validation so this test stays fast; a `pytest.raises`-style guard may be needed if fastembed still constructs eagerly — adapt so the test passes without model downloads.
 
-- [ ] **Step 2:** `uv run pytest tests/test_build_cli.py -v` → FAIL.
+- [x] **Step 2:** `uv run pytest tests/test_build_cli.py -v` → FAIL.
 
-- [ ] **Step 3: Minimal impl** — `scripts/build_index.py` with `sys.path` bootstrap like `scripts/validate_sources.py` (repo-root insert), `BuildError(Exception)`, the `build_index`/`main` functions, ASCII-only prints.
+- [x] **Step 3: Minimal impl** — `scripts/build_index.py` with `sys.path` bootstrap like `scripts/validate_sources.py` (repo-root insert), `BuildError(Exception)`, the `build_index`/`main` functions, ASCII-only prints.
 
-- [ ] **Step 4:** `uv run pytest tests/test_build_cli.py -v` → 3 passed; `uv run pytest -v` → suite green.
+- [x] **Step 4:** `uv run pytest tests/test_build_cli.py -v` → 3 passed; `uv run pytest -v` → suite green.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add scripts/build_index.py tests/test_build_cli.py
@@ -726,7 +726,7 @@ git commit -m "feat(w2): build_index CLI with validation gate and count verifica
 **Files:**
 - Create: `tests/test_build_real.py` (`@pytest.mark.slow`)
 
-- [ ] **Step 1: Write slow tests** — `tests/test_build_real.py`:
+- [x] **Step 1: Write slow tests** — `tests/test_build_real.py`:
 
 ```python
 import os
@@ -792,13 +792,13 @@ def test_real_build_to_server():
 
 (The full build takes minutes on CPU — the test is slow-marked and idempotent thanks to `recreate=True`.)
 
-- [ ] **Step 2: Fast suite** — `uv run pytest -v` → all fast tests pass, slow skipped. No downloads, no server needed.
+- [x] **Step 2: Fast suite** — `uv run pytest -v` → all fast tests pass, slow skipped. No downloads, no server needed.
 
-- [ ] **Step 3: Slow suite** — PowerShell: `$env:RUN_SLOW='1'; uv run pytest -m slow -v` → all pass (user's server at `http://localhost:6333` must be up). The build test may take 10–20 min on CPU — acceptable; if the server is unreachable the build test skips with a clear message.
+- [x] **Step 3: Slow suite** — PowerShell: `$env:RUN_SLOW='1'; uv run pytest -m slow -v` → all pass (user's server at `http://localhost:6333` must be up). The build test may take 10–20 min on CPU — acceptable; if the server is unreachable the build test skips with a clear message.
 
-- [ ] **Step 4: CLI end-to-end** — `uv run python scripts/build_index.py` → prints audit lines + `[build] collection=islamic-sources-v2 points=13513 ...`, exit 0. Then run again to confirm idempotency (same counts).
+- [x] **Step 4: CLI end-to-end** — `uv run python scripts/build_index.py` → prints audit lines + `[build] collection=islamic-sources-v2 points=13513 ...`, exit 0. Then run again to confirm idempotency (same counts).
 
-- [ ] **Step 5: Raw integrity** — `git status --short source_truth/` → empty.
+- [x] **Step 5: Raw integrity** — `git status --short source_truth/` → empty.
 
 ---
 
@@ -808,9 +808,9 @@ def test_real_build_to_server():
 - Modify: `docs/superpowers/plans/2026-08-27-v2-rebuild-8-weeks.md` (Week 2 checkboxes)
 - Create: `docs/superpowers/reports/2026-08-31-week2-normalization-index.md`
 
-- [ ] **Step 1:** Tick Tasks 2.1–2.5 in the 8-week plan.
-- [ ] **Step 2:** Write the report: **What we did** (tasks + commits), **Results** (fast/slow suite totals, build output, counts), **Findings** (e.g. fastembed E5 prefix behavior, BM25 tokenizer notes, idempotency results, anything the review loop caught), **Decisions** (schema A, per-language vectors, UUID5 ids, fastembed pin, payload indexes), **Next** (Week 3 hooks: exact detection, BM25/vector retrieval with per-language routing, source balancing on the payload indexes, eval harness on the graded golden set).
-- [ ] **Step 3: Commit**
+- [x] **Step 1:** Tick Tasks 2.1–2.5 in the 8-week plan.
+- [x] **Step 2:** Write the report: **What we did** (tasks + commits), **Results** (fast/slow suite totals, build output, counts), **Findings** (e.g. fastembed E5 prefix behavior, BM25 tokenizer notes, idempotency results, anything the review loop caught), **Decisions** (schema A, per-language vectors, UUID5 ids, fastembed pin, payload indexes), **Next** (Week 3 hooks: exact detection, BM25/vector retrieval with per-language routing, source balancing on the payload indexes, eval harness on the graded golden set).
+- [x] **Step 3: Commit**
 
 ```bash
 git add docs/superpowers/plans/2026-08-27-v2-rebuild-8-weeks.md docs/superpowers/reports/2026-08-31-week2-normalization-index.md

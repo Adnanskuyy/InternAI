@@ -10,7 +10,7 @@ from qdrant_client.http.exceptions import ApiException
 
 from app.adapters.registry import load_registry
 from app.indexing.embedding import DenseEncoder, FastembedBM25, STDense, SparseEncoder
-from app.indexing.indexer import IndexStats, index_documents, validate_index
+from app.indexing.indexer import LANGS, IndexStats, index_documents, validate_index
 from app.indexing.normalizer import IndexedDocument, normalize_sources
 from scripts.validate_sources import run_audit
 
@@ -41,6 +41,10 @@ def build_index(
         raise BuildError(f"source validation failed for {config_path}; build aborted")
     resolved = load_registry(config_path, root)
     docs: list[IndexedDocument] = list(normalize_sources(resolved))
+    expected_counts = {
+        f"search_{lang}": sum(1 for doc in docs if getattr(doc, f"search_{lang}"))
+        for lang in LANGS
+    }
     dense = dense if dense is not None else STDense()
     sparse = sparse if sparse is not None else FastembedBM25()
     stats = index_documents(
@@ -51,6 +55,20 @@ def build_index(
         raise BuildError(
             f"point count mismatch: indexed {stats.points}, normalized {len(docs)}"
         )
+    for lang in LANGS:
+        expected = expected_counts[f"search_{lang}"]
+        dense_actual = stats.dense_counts[f"dense_{lang}"]
+        sparse_actual = stats.sparse_counts[f"sparse_{lang}"]
+        if dense_actual != expected:
+            raise BuildError(
+                f"dense_{lang} vector count mismatch: index reported {dense_actual}, "
+                f"expected {expected} (docs with non-empty search_{lang})"
+            )
+        if sparse_actual != expected:
+            raise BuildError(
+                f"sparse_{lang} vector count mismatch: index reported {sparse_actual}, "
+                f"expected {expected} (docs with non-empty search_{lang})"
+            )
     if not validate_index(client, collection_name, expected_points=stats.points):
         raise BuildError(
             f"index verification failed: collection '{collection_name}' does not hold "

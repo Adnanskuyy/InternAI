@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 from qdrant_client import QdrantClient
 
-from scripts.build_index import build_index, main
+import scripts.build_index as build_module
+from scripts.build_index import BuildError, build_index, main
 from tests.stubs import StubDense, StubSparse
 
 ROOT = Path("tests/fixtures/source_truth")
@@ -44,8 +45,23 @@ def test_build_index_aborts_when_validation_fails(tmp_path):
     assert not client.collection_exists("cli-col")  # abort happened before indexing
 
 
-def test_main_returns_nonzero_without_server(tmp_path, monkeypatch):
+def test_main_returns_nonzero_without_server(tmp_path):
     # unreachable URL -> main returns 1 (not an unhandled traceback)
     rc = main(["--url", "http://localhost:59999", "--collection", "nope",
                "--source-root", str(ROOT), "--config", str(_config(tmp_path))])
     assert rc == 1
+
+
+def test_build_index_builderror_on_per_language_count_mismatch(tmp_path, monkeypatch):
+    client = QdrantClient(":memory:")
+    real = build_module.index_documents
+
+    def undercounting_index_documents(*args, **kwargs):
+        stats = real(*args, **kwargs)
+        stats.sparse_counts["sparse_en"] -= 1
+        return stats
+
+    monkeypatch.setattr(build_module, "index_documents", undercounting_index_documents)
+    with pytest.raises(BuildError, match="sparse_en"):
+        build_index(client, "cli-col", ROOT, _config(tmp_path),
+                    dense=StubDense(), sparse=StubSparse())

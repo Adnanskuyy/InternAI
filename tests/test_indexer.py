@@ -1,11 +1,12 @@
 import json
 from pathlib import Path
 
+import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance
 
 from app.adapters.registry import load_registry
-from app.indexing.indexer import ensure_collection, index_documents, point_id, validate_index
+from app.indexing.indexer import index_documents, point_id, validate_index
 from app.indexing.normalizer import normalize_sources
 from tests.stubs import StubDense, StubSparse
 
@@ -67,3 +68,31 @@ def test_point_id_matches_uuid5_and_payload_roundtrip(tmp_path):
     assert point.payload["indonesian"] and point.payload["english"]
     assert set(point.vector.keys()) == {"dense_ar", "dense_id", "dense_en",
                                         "sparse_ar", "sparse_id", "sparse_en"}
+
+
+def test_short_dense_encoder_raises_value_error(tmp_path):
+    client = QdrantClient(":memory:")
+
+    class ShortDense(StubDense):
+        def embed(self, texts):
+            return super().embed(texts)[:-1]
+
+    with pytest.raises(ValueError, match="dense encoder"):
+        index_documents(client, "short-col", _docs(tmp_path), ShortDense(), StubSparse(),
+                        batch_size=2)
+
+
+def test_recreate_false_upserts_updates_without_duplicates(tmp_path):
+    client = QdrantClient(":memory:")
+    docs = _docs(tmp_path)
+    index_documents(client, "test-col", docs, StubDense(), StubSparse(), batch_size=2)
+    changed = [
+        d.model_copy(update={"reference": "CHANGED"}) if d.source_id == "quran:1:1" else d
+        for d in docs
+    ]
+    stats = index_documents(client, "test-col", changed, StubDense(), StubSparse(),
+                            batch_size=2, recreate=False)
+    assert stats.points == 6
+    assert validate_index(client, "test-col", expected_points=6)
+    point = client.retrieve("test-col", ids=[point_id("quran:1:1")], with_payload=True)[0]
+    assert point.payload["reference"] == "CHANGED"

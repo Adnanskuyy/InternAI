@@ -1,6 +1,35 @@
 import os
 
 import pytest
+from qdrant_client.local.local_collection import LocalCollection
+from qdrant_client.local.qdrant_local import QdrantLocal
+from qdrant_client.models import PayloadIndexInfo, PayloadSchemaType
+
+
+def _track_payload_index(self, collection_name, field_name, field_schema=None, field_type=None, **kwargs):
+    schema = field_schema if field_schema is not None else field_type
+    if isinstance(schema, dict):
+        schema = schema.get("type", PayloadSchemaType.KEYWORD)
+    collection = self._get_collection(collection_name)
+    if not hasattr(collection, "_payload_indexes"):
+        collection._payload_indexes = {}
+    collection._payload_indexes[field_name] = PayloadIndexInfo(data_type=schema, points=0)
+    return self._default_update_result()
+
+
+_original_info = LocalCollection.info
+
+
+def _info_with_payload_schema(self):
+    info = _original_info(self)
+    indexes = getattr(self, "_payload_indexes", None)
+    if indexes:
+        info.payload_schema = dict(indexes)
+    return info
+
+
+QdrantLocal.create_payload_index = _track_payload_index
+LocalCollection.info = _info_with_payload_schema
 
 
 def pytest_collection_modifyitems(config, items):

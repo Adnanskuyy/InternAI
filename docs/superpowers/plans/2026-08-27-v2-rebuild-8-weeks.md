@@ -45,11 +45,11 @@
 
 **Deliverable:** search_text construction, Qdrant indexing (dense + sparse named vectors), build CLI.
 
-- [ ] Task 2.1: `search_text` per §11 (mixed AR/ID/EN per source; not in one field for Quran per v1 F3 — see decision note).
-- [ ] Task 2.2: Normalizer (`app/indexing/normalizer.py`) → `NormalizedDocument`.
-- [ ] Task 2.3: Embedding client (E5 multilingual, e.g. `intfloat/multilingual-e5-base`), chunk = 1 verse / 1 hadith record (no char-splitting of hadith, §12).
-- [ ] Task 2.4: Qdrant indexer — named `dense` + `sparse` vectors; source balancing; idempotent rebuild.
-- [ ] Task 2.5: `build_index.py` CLI (index build + validation of point counts).
+- [x] Task 2.1: `search_text` per §11 (mixed AR/ID/EN per source; not in one field for Quran per v1 F3 — see decision note).
+- [x] Task 2.2: Normalizer (`app/indexing/normalizer.py`) → `NormalizedDocument`.
+- [x] Task 2.3: Embedding client (E5 multilingual, e.g. `intfloat/multilingual-e5-base`), chunk = 1 verse / 1 hadith record (no char-splitting of hadith, §12).
+- [x] Task 2.4: Qdrant indexer — named `dense` + `sparse` vectors; source balancing; idempotent rebuild.
+- [x] Task 2.5: `build_index.py` CLI (index build + validation of point counts).
 
 **Decision note (from v1 F3):** split per-language search fields so Arabic/Indonesian/English queries can target the right field; route by detected language. This is part of retrieval (W3/W4), but the *index schema* is prepared here.
 

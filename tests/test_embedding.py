@@ -1,11 +1,11 @@
 from qdrant_client.models import SparseVector
 
-from app.indexing.embedding import FastembedBM25, FastembedDense
+from app.indexing.embedding import FastembedBM25, STDense
 from tests.stubs import StubDense, StubSparse
 
 
-def test_fastembed_defaults_and_dim_without_loading_models():
-    dense = FastembedDense()
+def test_dense_defaults_and_dim_without_loading_models():
+    dense = STDense()
     assert dense.model_name == "intfloat/multilingual-e5-base"
     assert dense.dim == 768
     assert FastembedBM25().model_name == "Qdrant/bm25"

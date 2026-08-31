@@ -17,9 +17,10 @@ class SparseEncoder(Protocol):
     def encode(self, texts: list[str]) -> list[SparseVector]: ...
 
 
-class FastembedDense:
+class STDense:
     model_name = DENSE_MODEL
     dim = 768
+    PASSAGE_PREFIX = "passage: "
 
     def __init__(self, model_name: str = DENSE_MODEL):
         self.model_name = model_name
@@ -27,9 +28,13 @@ class FastembedDense:
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if self._model is None:
-            from fastembed import TextEmbedding
-            self._model = TextEmbedding(model_name=self.model_name)
-        return [list(vec) for vec in self._model.embed(texts)]
+            from sentence_transformers import SentenceTransformer
+            self._model = SentenceTransformer(self.model_name)
+        encoded = self._model.encode(
+            [self.PASSAGE_PREFIX + t for t in texts],
+            normalize_embeddings=True, show_progress_bar=False,
+        )
+        return [list(map(float, vec)) for vec in encoded]
 
 
 class FastembedBM25:

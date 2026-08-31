@@ -9,7 +9,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ApiException
 
 from app.adapters.registry import load_registry
-from app.indexing.embedding import DenseEncoder, FastembedBM25, FastembedDense, SparseEncoder
+from app.indexing.embedding import DenseEncoder, FastembedBM25, STDense, SparseEncoder
 from app.indexing.indexer import IndexStats, index_documents, validate_index
 from app.indexing.normalizer import IndexedDocument, normalize_sources
 from scripts.validate_sources import run_audit
@@ -41,7 +41,7 @@ def build_index(
         raise BuildError(f"source validation failed for {config_path}; build aborted")
     resolved = load_registry(config_path, root)
     docs: list[IndexedDocument] = list(normalize_sources(resolved))
-    dense = dense if dense is not None else FastembedDense()
+    dense = dense if dense is not None else STDense()
     sparse = sparse if sparse is not None else FastembedBM25()
     stats = index_documents(
         client, collection_name, docs, dense, sparse,

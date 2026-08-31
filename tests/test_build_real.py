@@ -6,7 +6,7 @@ import requests
 from qdrant_client import QdrantClient
 
 from app.adapters.registry import load_registry
-from app.indexing.embedding import FastembedBM25, FastembedDense
+from app.indexing.embedding import FastembedBM25, STDense
 from app.indexing.indexer import index_documents, point_id, validate_index
 from app.indexing.normalizer import normalize_sources
 
@@ -36,7 +36,7 @@ def test_real_normalize_counts_and_unique_ids():
 
 
 def test_real_encoders_smoke():
-    dense = FastembedDense()
+    dense = STDense()
     vecs = dense.embed(["bismillah", "sepuluh"])
     assert len(vecs) == 2 and len(vecs[0]) == dense.dim == 768
     sparse = FastembedBM25().encode(["kitab shalat"])
@@ -48,7 +48,7 @@ def test_real_build_to_server():
         pytest.skip(f"Qdrant server not reachable at {URL}")
     client = QdrantClient(url=URL)
     stats = index_documents(client, COLLECTION, normalize_sources(load_registry(CONFIG, ROOT)),
-                            FastembedDense(), FastembedBM25(), batch_size=256)
+                            STDense(), FastembedBM25(), batch_size=256)
     assert stats.points == 13513
     assert all(v == 13513 for v in stats.dense_counts.values())
     assert all(v == 13513 for v in stats.sparse_counts.values())

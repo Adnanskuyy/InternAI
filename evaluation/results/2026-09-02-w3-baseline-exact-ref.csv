@@ -1,0 +1,12 @@
+id,query,expected_source_id,detected,validated
+R01,QS 2:183,quran:2:183,True,True
+R02,QS. 2:183,quran:2:183,True,True
+R03,QS 2 ayat 183,quran:2:183,True,True
+R04,Al-Baqarah 183,quran:2:183,True,True
+R05,Surah Al-Baqarah ayat 183,quran:2:183,True,True
+R06,البقرة 183,quran:2:183,True,True
+R07,HR Bukhari 5,bukhari:book-1:row-5,True,True
+R08,Bukhari 1,bukhari:book-1:row-1,True,True
+R09,Bukhari 690b,bukhari:book-10:row-85,True,True
+R10,QS 2:999,,True,True
+R11,Bukhari,,False,True

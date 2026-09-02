@@ -1075,8 +1075,10 @@ def test_transformer_applied_after_exact_detection(env):
 
 def test_lang_detection_fallback_and_default_paths(env):
     client, _ = env
-    ret = BalancedRetriever(client, "w3col", dense=FakePoolRetriever({}), paths=("dense",))
-    assert ret.search("Bagaimana cara wudhu?") is not None  # lang auto-detected
+    fake = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=fake, paths=("dense",))
+    assert ret.search("Bagaimana cara wudhu?") == []  # lang auto-detected (no detector arg)
+    assert {c["lang"] for c in fake.calls} == {"id"}
 
 
 def test_invalid_paths_rejected(env):

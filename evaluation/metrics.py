@@ -12,7 +12,34 @@ def ndcg_at_k(retrieved: list[str], grades: dict[str, int], k: int) -> float:
 
 
 def recall_at_k(retrieved: list[str], expected: list[str], k: int) -> float:
-    if not expected:
+    if not expected or k <= 0:
         return 0.0
     top = set(retrieved[:k])
     return sum(1 for doc_id in expected if doc_id in top) / len(expected)
+
+
+def mrr(retrieved: list[str], expected: list[str], k: int) -> float:
+    if not expected or k <= 0:
+        return 0.0
+    for rank, doc_id in enumerate(retrieved[:k], start=1):
+        if doc_id in expected:
+            return 1.0 / rank
+    return 0.0
+
+
+def hit_rate(retrieved: list[str], expected: list[str], k: int) -> float:
+    if not expected or k <= 0:
+        return 0.0
+    return 1.0 if set(retrieved[:k]) & set(expected) else 0.0
+
+
+def precision_at_k(retrieved: list[str], expected: list[str], k: int) -> float:
+    if k <= 0:
+        return 0.0
+    return len(set(retrieved[:k]) & set(expected)) / k
+
+
+def exact_reference_accuracy(matches: list[bool]) -> float:
+    if not matches:
+        return 0.0
+    return sum(1 for m in matches if m) / len(matches)

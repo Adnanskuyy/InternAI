@@ -86,6 +86,8 @@ class BalancedRetriever:
         text = query
         if self._transformer is not None:
             text, lang = self._transformer(query, lang)
+            if lang not in ROUTABLE_LANGS:
+                raise ValueError(f"lang must be one of {ROUTABLE_LANGS}, got {lang!r}")
 
         dense_ranked: list[RetrievalHit] = []
         sparse_ranked: list[RetrievalHit] = []

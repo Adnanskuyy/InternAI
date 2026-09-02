@@ -88,15 +88,18 @@ def build_retriever(client: QdrantClient, collection: str, mode: str) -> Balance
     )
 
 
+def _select_scored(questions: list[dict]) -> tuple[list[dict], int]:
+    """Keep questions with a non-empty expected list; return (kept, skipped count)."""
+    scored = [q for q in questions if q["expected"]]
+    return scored, len(questions) - len(scored)
+
+
 def run_retrieval_eval(client: QdrantClient, collection: str, mode: str, top_k: int) -> tuple[list[dict], int]:
     questions = json.loads(Path("evaluation/questions.json").read_text(encoding="utf-8"))
     retriever = build_retriever(client, collection, mode)
+    scored, skipped = _select_scored(questions)
     rows: list[dict] = []
-    skipped = 0
-    for q in questions:
-        if not q["expected"]:
-            skipped += 1
-            continue
+    for q in scored:
         hits = retriever.search(q["question"], lang=q["language"], top_k=top_k)
         rows.append({
             "id": q["id"], "language": q["language"],

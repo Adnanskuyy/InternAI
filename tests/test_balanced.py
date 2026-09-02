@@ -145,6 +145,20 @@ def test_transformer_applied_after_exact_detection(env):
     assert hits[0].origin == "exact"
 
 
+def test_transformer_returning_unroutable_lang_rejected(env):
+    client, _ = env
+    fake = FakePoolRetriever({("quran",): [], ("hadith",): []})
+
+    def transformer(query, lang):
+        return query, "fr"
+
+    ret = BalancedRetriever(client, "w3col", dense=fake, paths=("dense",),
+                            query_transformer=transformer)
+    with pytest.raises(ValueError, match="lang must be one of"):
+        ret.search("niat", lang="id")
+    assert fake.calls == []  # bad lang never reached the pools
+
+
 def test_lang_detection_fallback_and_default_paths(env):
     client, _ = env
     fake = FakePoolRetriever({("quran",): [], ("hadith",): []})

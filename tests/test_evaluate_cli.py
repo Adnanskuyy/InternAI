@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.evaluate_retrieval import aggregate_by_language, main, mean
+from scripts.evaluate_retrieval import _select_scored, aggregate_by_language, main, mean
 
 
 def test_mean_empty_is_zero():
@@ -40,6 +40,29 @@ def test_aggregate_by_language_dynamic_labels():
     assert id_row["mrr@5"] == 1.0 and id_row["hit_rate@5"] == 1.0
     assert id_row["precision@5"] == 0.2
     assert "recall@10" not in id_row and "mrr@10" not in id_row
+
+
+def test_select_scored_mixed_keeps_nonempty_and_counts_skipped():
+    questions = [
+        {"id": "Q01", "expected": ["quran:2:183"]},
+        {"id": "Q02", "expected": []},
+        {"id": "Q03", "expected": ["bukhari:book-1:row-1"]},
+    ]
+    scored, skipped = _select_scored(questions)
+    assert [q["id"] for q in scored] == ["Q01", "Q03"]
+    assert skipped == 1
+
+
+def test_select_scored_all_empty_returns_none_and_len():
+    questions = [{"id": "Q01", "expected": []}, {"id": "Q02", "expected": []}]
+    assert _select_scored(questions) == ([], 2)
+
+
+def test_select_scored_all_scored_returns_all_and_zero():
+    questions = [{"id": "Q01", "expected": ["quran:2:183"]}, {"id": "Q02", "expected": ["a"]}]
+    scored, skipped = _select_scored(questions)
+    assert scored == questions
+    assert skipped == 0
 
 
 def test_main_rejects_unknown_mode():

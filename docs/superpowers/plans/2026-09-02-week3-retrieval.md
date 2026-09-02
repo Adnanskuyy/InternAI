@@ -1407,6 +1407,7 @@ Create `scripts/evaluate_retrieval.py`:
 ```python
 import argparse
 import csv
+import json
 import os
 import sys
 from datetime import date

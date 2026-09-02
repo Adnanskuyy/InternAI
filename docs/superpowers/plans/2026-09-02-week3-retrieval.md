@@ -519,8 +519,9 @@ _NUMERIC_RE = re.compile(r"\bQ\.?\s*S\.?\s*(\d{1,3})\s*[:.]\s*(\d{1,3})\b", re.I
 _NUMERIC_AYAT_RE = re.compile(
     r"\b(?:Q\.?\s*S\.?|Surah)\s+(\d{1,3})\s+ayat\s+(\d{1,3})\b", re.I
 )
-# HR Bukhari 5 / Hadis Bukhari 5 / Bukhari 690b  (suffix is lowercase-only on
-# purpose, mirrors the adapter's REFERENCE_RE rationale; capture is lowercased)
+# HR Bukhari 5 / Hadis Bukhari 5 / Bukhari 690b  (capture is lowercased after
+# matching, exact.py; real references concatenate fields, so never parse the
+# suffix as an integer)
 _BUKHARI_RE = re.compile(r"\b(?:HR\s+|Hadis\s+)?Bukhari\s+(\d{1,4}[a-z]?)\b", re.I)
 # Al-Baqarah 183 / Surah Al-Baqarah ayat 183 — name must hit the alias map
 _NAME_RE = re.compile(r"^(?:Surah\s+)?(.+?)\s+(?:ayat\s+)?(\d{1,3})\s*$", re.I)

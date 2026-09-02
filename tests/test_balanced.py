@@ -105,6 +105,18 @@ def test_dedupe_by_source_id_keeps_first(env):
     assert len(ids) == len(set(ids)) == 2
 
 
+def test_exact_overlap_with_pool_deduped(env):
+    client, exact = env
+    fake = FakePoolRetriever({("quran",): [_hit("quran:2:183", 0.9), _hit("quran:1:1", 0.8)],
+                              ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=fake, exact=exact, paths=("dense",))
+    hits = ret.search("QS 2:183", lang="id", top_k=10)
+    ids = [h.source_id for h in hits]
+    assert ids.count("quran:2:183") == 1
+    assert hits[0].source_id == "quran:2:183" and hits[0].origin == "exact"
+    assert "quran:1:1" in ids
+
+
 def test_dense_sparse_alternating_merge(env):
     client, _ = env
     dense = FakePoolRetriever({("quran",): [_hit("q:1", 0.9), _hit("q:2", 0.8)], ("hadith",): []})

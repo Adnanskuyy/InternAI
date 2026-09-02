@@ -527,7 +527,9 @@ _NAME_RE = re.compile(r"^(?:Surah\s+)?(.+?)\s+(?:ayat\s+)?(\d{1,3})\s*$", re.I)
 
 
 def _normalize_name(name: str) -> str:
-    return re.sub(r"[\s\-]+", " ", name.strip().lower())
+    # Separator is "-" so alias keys render "al-baqarah" (tests assert this
+    # exact key; queries with spaces or hyphens normalize to the same key).
+    return re.sub(r"[\s\-]+", "-", name.strip().lower())
 
 
 def build_surah_aliases_from_pairs(pairs) -> dict[str, int]:

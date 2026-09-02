@@ -96,14 +96,14 @@ Components delivered:
 - **Per-language query routing A/B** (Tasks 4.4-4.5): baseline vs expanded vs routed, per-language metrics — the eval CLI and this baseline are the comparison points (`--mode` A/B included).
 - **Arabic translation experiment** via the `query_transformer` hook (mentor's suggestion): translate direct-ar queries and compare against the 0.000 direct-ar baseline row.
 
-### Carry-overs (deferred minors from the review loop, see ledger)
+### Carry-overs (deferred minors from the review loops + final review)
 
-Deferred minors are tracked in the SDD ledger and carried forward; the ones relevant to upcoming weeks:
+Deferred minors are tracked in the SDD ledger and carried forward. The final-review fix wave (commits 311da4d/26dfcc6/2be9638) already closed: eval filenames now carry the mode slug, metric labels derive from `--top-k`, the transformer's returned language is re-validated at the facade, the empty-expected skip filter is a tested pure helper, and the brief-verbatim dead imports/vars are gone. The ones still open, with their natural homes:
 
-- Leading-zero references (`QS 02:183`) are not canonicalized — validation rejects them; revisit if probes or real queries surface it (Task 4 deferral).
-- Eval CLI work-phase API calls are unguarded: an unreachable server prints a traceback but still exits rc=1 (Task 9 deferral).
-- Metric labels are hardcoded `@10` while `--top-k` is tunable, and result filenames omit the mode — same-day mode runs overwrite (Task 9 deferral; matters for W4 A/B runs).
-- `dense_en`/`dense_ar` query paths are unexercised in fast tests; the slow smoke covers dense-id only (Task 5/7 deferral — the ar row makes this worth closing in W4).
-- Transformer output language is not re-validated against `ROUTABLE_LANGS` (Task 7 deferral — directly relevant to W4's translation hook).
+- Leading-zero references (`QS 02:183`) are not canonicalized — validation rejects them; 2-line fix + test recommended early W4 (Task 4 deferral).
+- Excluded ambiguous surah-name aliases are silent at runtime — a `logging.warning` listing dropped keys would restore the old guard's loudness; pair with an ambiguous-name fall-through probe (e.g. `Bukit 15`) in the probe set (Task 10 deferral).
+- `dense_en`/`dense_ar` query paths are unexercised in fast tests; the slow smoke covers dense-id only — fold at least one ar and one en query into the W4 smoke so "routing regressed" is separable from "model quality is poor" (Task 5/7 deferral).
+- The eval CLI builds the corpus alias maps twice per run (retriever + probes) — build the detector once and pass it in (Task 9 deferral).
+- Exact hits are not deduped among themselves (a query repeating the same reference yields duplicate rank-0 hits; only exact-vs-pool overlap is deduped) (Task 7 deferral).
 - Pristine-output goal: one pre-existing `qdrant_client` version-check warning in the fast suite (Task 1 deferral).
-- Brief-verbatim dead code kept: unused imports/dead vars in `tests/test_metrics.py`, `tests/test_balanced.py`, `tests/test_evaluate_cli.py`, and the eval CLI's slug variable (Tasks 1/7/9 deferrals).
+- Structural, project-wide (deferred to a housekeeping pass, not W3-specific): CWD-relative data loads mirror the W2 `test_golden_set.py` convention; `ROUTABLE_LANGS` duplicates `LANGS`; `RetrievalHit.origin` is `str` not `Literal`; the Arabic-detection regex covers only U+0600–U+06FF.

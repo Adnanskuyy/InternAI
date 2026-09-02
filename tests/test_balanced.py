@@ -1,0 +1,147 @@
+import json
+from pathlib import Path
+
+import pytest
+from qdrant_client import QdrantClient
+
+from app.adapters.registry import load_registry
+from app.indexing.indexer import index_documents, point_id
+from app.indexing.normalizer import normalize_sources
+from app.retrieval.base import HADITH_POOL, QURAN_POOL, RetrievalHit
+from app.retrieval.balanced import BalancedRetriever
+from app.retrieval.exact import ExactDetector, build_bukhari_primary, build_surah_aliases
+from tests.stubs import StubDense, StubSparse
+
+ROOT = Path("tests/fixtures/source_truth")
+
+
+def _resolved(tmp_path):
+    cfg = {"sources": [
+        {"id": "quran_id", "type": "quran", "adapter": "QuranAdapter",
+         "path": "quran-fixture-id.json", "language": "id", "enabled": True},
+        {"id": "quran_en", "type": "quran", "adapter": "QuranAdapter",
+         "path": "quran-fixture-en.json", "language": "en", "enabled": True},
+        {"id": "bukhari", "type": "hadith", "adapter": "BukhariAdapter",
+         "path_glob": "hadist/bukhari/bukhari_*.json", "enabled": True},
+    ]}
+    p = tmp_path / "sources.json"
+    p.write_text(json.dumps(cfg), encoding="utf-8")
+    return load_registry(p, ROOT)
+
+
+def _docs(tmp_path):
+    return list(normalize_sources(_resolved(tmp_path)))
+
+
+@pytest.fixture()
+def env(tmp_path):
+    client = QdrantClient(":memory:")
+    index_documents(client, "w3col", _docs(tmp_path), StubDense(), StubSparse())
+    resolved = _resolved(tmp_path)
+    exact = ExactDetector(build_surah_aliases(resolved), build_bukhari_primary(resolved))
+    return client, exact
+
+
+class FakePoolRetriever:
+    """Duck-typed single-pool retriever recording calls and returning canned hits."""
+
+    def __init__(self, hits_by_call):
+        self.hits_by_call = hits_by_call
+        self.calls = []
+
+    def search(self, query, *, lang, source_filter=None, limit=10):
+        stype = source_filter.must[0].match.value if source_filter else "any"
+        self.calls.append({"query": query, "lang": lang, "stype": stype, "limit": limit})
+        return list(self.hits_by_call.get((stype,), []))[:limit]
+
+
+def _hit(sid, score, origin="dense"):
+    return RetrievalHit(source_id=sid, score=score, rank=0, origin=origin, payload={})
+
+
+def test_pools_use_section20_limits(env):
+    client, exact = env
+    fake = FakePoolRetriever({("quran",): [_hit("quran:2:183", 0.9)],
+                              ("hadith",): [_hit("bukhari:book-1:row-1", 0.8)]})
+    ret = BalancedRetriever(client, "w3col", dense=fake, paths=("dense",))
+    ret.search("niat", lang="id")
+    limits = {c["stype"]: c["limit"] for c in fake.calls}
+    assert limits == {"quran": QURAN_POOL, "hadith": HADITH_POOL}
+    assert all(c["lang"] == "id" for c in fake.calls)
+
+
+def test_exact_hits_prepend_and_validate(env):
+    client, exact = env
+    fake = FakePoolRetriever({("quran",): [_hit("quran:1:1", 0.9)],
+                              ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=fake, exact=exact, paths=("dense",))
+    hits = ret.search("QS 2:183", lang="id", top_k=10)
+    assert hits[0].source_id == "quran:2:183" and hits[0].origin == "exact"
+    assert hits[0].rank == 0
+    assert hits[1].source_id == "quran:1:1"
+
+
+def test_exact_candidates_missing_from_index_dropped(env):
+    client, exact = env
+
+    class FakeDetector:
+        @staticmethod
+        def detect(query):
+            return [type("M", (), {"source_id": "quran:114:999", "kind": "x", "matched_text": "q"})()]
+
+    # Detector proposes a point that does not exist in the fixture index -> dropped.
+    fake = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=fake, exact=FakeDetector(), paths=("dense",))
+    assert ret.search("Al-Baqarah 999", lang="id") == []
+
+
+def test_dedupe_by_source_id_keeps_first(env):
+    client, _ = env
+    fake = FakePoolRetriever({("quran",): [_hit("quran:1:1", 0.9), _hit("quran:1:1", 0.5)],
+                              ("hadith",): [_hit("quran:1:1", 0.7), _hit("bukhari:book-1:row-1", 0.6)]})
+    ret = BalancedRetriever(client, "w3col", dense=fake, paths=("dense",))
+    hits = ret.search("niat", lang="id", top_k=10)
+    ids = [h.source_id for h in hits]
+    assert len(ids) == len(set(ids)) == 2
+
+
+def test_dense_sparse_alternating_merge(env):
+    client, _ = env
+    dense = FakePoolRetriever({("quran",): [_hit("q:1", 0.9), _hit("q:2", 0.8)], ("hadith",): []})
+    sparse = FakePoolRetriever({("quran",): [_hit("s:1", 12.0), _hit("s:2", 11.0)], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=dense, sparse=sparse,
+                            paths=("dense", "sparse"))
+    hits = ret.search("niat", lang="id", top_k=10)
+    assert [h.source_id for h in hits] == ["q:1", "s:1", "q:2", "s:2"]
+
+
+def test_transformer_applied_after_exact_detection(env):
+    client, exact = env
+    seen = {}
+
+    def transformer(query, lang):
+        seen["args"] = (query, lang)
+        return query.replace("ما الوضوء", "wudhu"), "en"
+
+    fake = FakePoolRetriever({("quran",): [_hit("quran:1:1", 0.9)], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=fake, exact=exact,
+                            paths=("dense",), query_transformer=transformer)
+    hits = ret.search("QS 2:183 ما الوضوء", lang="ar")
+    assert seen["args"] == ("QS 2:183 ما الوضوء", "ar")  # exact saw the original text
+    assert fake.calls[0]["query"] == "QS 2:183 wudhu"    # pools saw the transformed text
+    assert fake.calls[0]["lang"] == "en"
+    assert hits[0].origin == "exact"
+
+
+def test_lang_detection_fallback_and_default_paths(env):
+    client, _ = env
+    fake = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=fake, paths=("dense",))
+    assert ret.search("Bagaimana cara wudhu?") == []  # lang auto-detected (no detector arg)
+    assert {c["lang"] for c in fake.calls} == {"id"}
+
+
+def test_invalid_paths_rejected(env):
+    client, _ = env
+    with pytest.raises(ValueError, match="paths"):
+        BalancedRetriever(client, "w3col", dense=FakePoolRetriever({}), paths=("bm25",))

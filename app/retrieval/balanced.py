@@ -1,0 +1,120 @@
+from collections.abc import Callable
+from typing import Optional
+
+from qdrant_client import QdrantClient
+from qdrant_client.models import FieldCondition, Filter, MatchValue
+
+from app.indexing.indexer import point_id
+from app.retrieval.base import HADITH_POOL, QURAN_POOL, ROUTABLE_LANGS, RetrievalHit
+from app.retrieval.dense import DenseRetriever
+from app.retrieval.exact import ExactDetector
+from app.retrieval.language import detect_language
+from app.retrieval.sparse import BM25Retriever
+
+QURAN_TYPE = "quran"
+HADITH_TYPE = "hadith"
+
+
+def _source_filter(source_type: str) -> Filter:
+    return Filter(must=[FieldCondition(key="source_type", match=MatchValue(value=source_type))])
+
+
+def _interleave(a: list[RetrievalHit], b: list[RetrievalHit]) -> list[RetrievalHit]:
+    out: list[RetrievalHit] = []
+    for i in range(max(len(a), len(b))):
+        if i < len(a):
+            out.append(a[i])
+        if i < len(b):
+            out.append(b[i])
+    return out
+
+
+class BalancedRetriever:
+    def __init__(
+        self,
+        client: QdrantClient,
+        collection: str,
+        dense: Optional[DenseRetriever] = None,
+        sparse: Optional[BM25Retriever] = None,
+        exact: Optional[ExactDetector] = None,
+        *,
+        paths: tuple[str, ...] = ("dense",),
+        quran_pool: int = QURAN_POOL,
+        hadith_pool: int = HADITH_POOL,
+        query_transformer: Optional[Callable[[str, str], tuple[str, str]]] = None,
+    ):
+        if not paths or any(p not in ("dense", "sparse") for p in paths):
+            raise ValueError(f"paths must be a non-empty subset of ('dense','sparse'), got {paths!r}")
+        if "dense" in paths and dense is None:
+            raise ValueError("paths includes 'dense' but no DenseRetriever was provided")
+        if "sparse" in paths and sparse is None:
+            raise ValueError("paths includes 'sparse' but no BM25Retriever was provided")
+        self._client = client
+        self._collection = collection
+        self._dense = dense
+        self._sparse = sparse
+        self._exact = exact
+        self._paths = tuple(paths)
+        self._pools = {QURAN_TYPE: quran_pool, HADITH_TYPE: hadith_pool}
+        self._transformer = query_transformer
+
+    def search(
+        self,
+        query: str,
+        *,
+        lang: Optional[str] = None,
+        top_k: int = 10,
+    ) -> list[RetrievalHit]:
+        lang = lang or detect_language(query)
+        if lang not in ROUTABLE_LANGS:
+            raise ValueError(f"lang must be one of {ROUTABLE_LANGS}, got {lang!r}")
+
+        hits: list[RetrievalHit] = []
+        if self._exact is not None:
+            for match in self._exact.detect(query):
+                records = self._client.retrieve(
+                    self._collection, ids=[point_id(match.source_id)], with_payload=True
+                )
+                for record in records:
+                    hits.append(
+                        RetrievalHit(
+                            source_id=match.source_id, score=1.0, rank=0,
+                            origin="exact", payload=dict(record.payload),
+                        )
+                    )
+
+        text = query
+        if self._transformer is not None:
+            text, lang = self._transformer(query, lang)
+
+        dense_ranked: list[RetrievalHit] = []
+        sparse_ranked: list[RetrievalHit] = []
+        for stype, pool in self._pools.items():
+            pool_filter = _source_filter(stype)
+            if "dense" in self._paths:
+                dense_ranked.extend(
+                    self._dense.search(text, lang=lang, source_filter=pool_filter, limit=pool)
+                )
+            if "sparse" in self._paths:
+                sparse_ranked.extend(
+                    self._sparse.search(text, lang=lang, source_filter=pool_filter, limit=pool)
+                )
+        dense_ranked.sort(key=lambda h: h.score, reverse=True)
+        sparse_ranked.sort(key=lambda h: h.score, reverse=True)
+
+        if "sparse" in self._paths and "dense" in self._paths:
+            merged = _interleave(dense_ranked, sparse_ranked)
+        elif "sparse" in self._paths:
+            merged = sparse_ranked
+        else:
+            merged = dense_ranked
+
+        seen: set[str] = set()
+        final: list[RetrievalHit] = list(hits)  # exact hits first
+        for hit in merged:
+            if hit.source_id not in seen:
+                seen.add(hit.source_id)
+                final.append(hit)
+        for rank, hit in enumerate(final[:top_k]):
+            hit.rank = rank
+        return final[:top_k]

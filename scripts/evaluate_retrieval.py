@@ -34,7 +34,17 @@ DEFAULT_OUT_DIR = "evaluation/results"
 DEFAULT_TOP_K = 10
 MODES = ("dense", "sparse", "dense+sparse")
 
-METRIC_NAMES = ("recall@5", "recall@10", "mrr@10", "ndcg@10", "hit_rate@10", "precision@5")
+def metric_names(top_k: int = DEFAULT_TOP_K) -> tuple[str, ...]:
+    # recall@5/precision@5 are always computed at 5; the rest follow top_k.
+    names = (
+        "recall@5",
+        f"recall@{top_k}",
+        f"mrr@{top_k}",
+        f"ndcg@{top_k}",
+        f"hit_rate@{top_k}",
+        "precision@5",
+    )
+    return tuple(dict.fromkeys(names))  # collapse when top_k == 5
 
 
 def mean(values: list[float]) -> float:
@@ -44,20 +54,21 @@ def mean(values: list[float]) -> float:
 def _score_row(retrieved: list[str], expected: list[str], grades: dict, top_k: int) -> dict:
     return {
         "recall@5": recall_at_k(retrieved, expected, 5),
-        "recall@10": recall_at_k(retrieved, expected, top_k),
-        "mrr@10": mrr(retrieved, expected, top_k),
-        "ndcg@10": ndcg_at_k(retrieved, grades, top_k),
-        "hit_rate@10": hit_rate(retrieved, expected, top_k),
+        f"recall@{top_k}": recall_at_k(retrieved, expected, top_k),
+        f"mrr@{top_k}": mrr(retrieved, expected, top_k),
+        f"ndcg@{top_k}": ndcg_at_k(retrieved, grades, top_k),
+        f"hit_rate@{top_k}": hit_rate(retrieved, expected, top_k),
         "precision@5": precision_at_k(retrieved, expected, 5),
     }
 
 
 def aggregate_by_language(rows: list[dict], top_k: int = DEFAULT_TOP_K) -> dict[str, dict]:
     agg: dict[str, dict] = {}
+    names = metric_names(top_k)
     for lang in sorted({r["language"] for r in rows}):
         subset = [r for r in rows if r["language"] == lang]
         scored = [_score_row(r["retrieved"], r["expected"], r["grades"], top_k) for r in subset]
-        agg[lang] = {name: mean([s[name] for s in scored]) for name in METRIC_NAMES}
+        agg[lang] = {name: mean([s[name] for s in scored]) for name in names}
         agg[lang]["questions"] = len(subset)
     return agg
 
@@ -145,15 +156,16 @@ def main(argv: list[str] | None = None) -> int:
     agg = aggregate_by_language(rows, top_k=args.top_k)
     tag = date.today().isoformat()
     slug = args.mode.replace("+", "-")
+    names = metric_names(args.top_k)
 
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w3-baseline-summary.csv",
-        ["language", "questions", *METRIC_NAMES],
+        Path(args.out_dir) / f"{tag}-w3-baseline-{slug}-summary.csv",
+        ["language", "questions", *names],
         [{"language": lang, **vals} for lang, vals in agg.items()],
     )
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w3-baseline-per-question.csv",
-        ["id", "language", "retrieved", "expected", *METRIC_NAMES],
+        Path(args.out_dir) / f"{tag}-w3-baseline-{slug}-per-question.csv",
+        ["id", "language", "retrieved", "expected", *names],
         [
             {"id": r["id"], "language": r["language"],
              "retrieved": " ".join(r["retrieved"]), "expected": " ".join(r["expected"]),
@@ -162,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         ],
     )
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w3-baseline-exact-ref.csv",
+        Path(args.out_dir) / f"{tag}-w3-baseline-{slug}-exact-ref.csv",
         ["id", "query", "expected_source_id", "detected", "validated"],
         [{k: p[k] for k in ("id", "query", "expected_source_id", "detected", "validated")}
          for p in probes],
@@ -170,9 +182,10 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"[eval] mode={args.mode} collection={args.collection} questions={len(rows)} "
           f"skipped_no_answer={skipped} (refusal/out-of-scope -> W7)")
+    recall_key, mrr_key, ndcg_key = f"recall@{args.top_k}", f"mrr@{args.top_k}", f"ndcg@{args.top_k}"
     for lang, vals in agg.items():
-        print(f"[eval] {lang}: recall@10={vals['recall@10']:.3f} ndcg@10={vals['ndcg@10']:.3f} "
-              f"mrr@10={vals['mrr@10']:.3f} questions={vals['questions']}")
+        print(f"[eval] {lang}: {recall_key}={vals[recall_key]:.3f} {ndcg_key}={vals[ndcg_key]:.3f} "
+              f"{mrr_key}={vals[mrr_key]:.3f} questions={vals['questions']}")
     positives = [p["detected"] for p in probes if not p["negative"]]
     print(f"[eval] exact-ref detection-only (positive probes)={exact_reference_accuracy(positives):.3f} "
           f"validated (all probes)={exact_reference_accuracy([p['validated'] for p in probes]):.3f}")

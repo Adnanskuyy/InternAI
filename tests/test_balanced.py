@@ -5,7 +5,7 @@ import pytest
 from qdrant_client import QdrantClient
 
 from app.adapters.registry import load_registry
-from app.indexing.indexer import index_documents, point_id
+from app.indexing.indexer import index_documents
 from app.indexing.normalizer import normalize_sources
 from app.retrieval.base import HADITH_POOL, QURAN_POOL, RetrievalHit
 from app.retrieval.balanced import BalancedRetriever

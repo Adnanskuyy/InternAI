@@ -1,6 +1,3 @@
-import json
-from pathlib import Path
-
 import pytest
 
 from scripts.evaluate_retrieval import _select_scored, aggregate_by_language, main, mean

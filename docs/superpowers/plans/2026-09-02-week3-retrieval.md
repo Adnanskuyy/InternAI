@@ -1064,7 +1064,7 @@ def test_transformer_applied_after_exact_detection(env):
 
     def transformer(query, lang):
         seen["args"] = (query, lang)
-        return query.replace("الوضوء", "wudhu"), "en"
+        return query.replace("ما الوضوء", "wudhu"), "en"
 
     fake = FakePoolRetriever({("quran",): [_hit("quran:1:1", 0.9)], ("hadith",): []})
     ret = BalancedRetriever(client, "w3col", dense=fake, exact=exact,

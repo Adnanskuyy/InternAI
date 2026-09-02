@@ -61,11 +61,11 @@
 
 **Deliverable:** exact + BM25 + vector retrieval, source-balanced candidate pools.
 
-- [ ] Task 3.1: Exact reference detection (§18) — `QS 2:183`, `Al-Baqarah 183`, `HR Bukhari 5`, suffix-safe.
-- [ ] Task 3.2: BM25 (sparse) retrieval over clean lexical fields.
-- [ ] Task 3.3: Vector (dense) retrieval with per-language routing.
-- [ ] Task 3.4: Source balancing (§20) — quran top_k 15 / bukhari top_k 20.
-- [ ] Task 3.5: Retrieval eval harness + baseline run on graded golden set (recall@5/@10, MRR, nDCG@10, hit rate, precision@k, exact-reference accuracy — §27). **Baseline first, then optimize.**
+- [x] Task 3.1: Exact reference detection (§18) — `QS 2:183`, `Al-Baqarah 183`, `HR Bukhari 5`, suffix-safe.
+- [x] Task 3.2: BM25 (sparse) retrieval over clean lexical fields.
+- [x] Task 3.3: Vector (dense) retrieval with per-language routing.
+- [x] Task 3.4: Source balancing (§20) — quran top_k 15 / bukhari top_k 20.
+- [x] Task 3.5: Retrieval eval harness + baseline run on graded golden set (recall@5/@10, MRR, nDCG@10, hit rate, precision@k, exact-reference accuracy — §27). **Baseline first, then optimize.**
 
 ## Week 4 — Query Understanding (Pedoman §29 W4; §16)
 

@@ -1211,7 +1211,7 @@ class BalancedRetriever:
         else:
             merged = dense_ranked
 
-        seen: set[str] = set()
+        seen: set[str] = {h.source_id for h in hits}  # exact hits own their slot
         final: list[RetrievalHit] = list(hits)  # exact hits first
         for hit in merged:
             if hit.source_id not in seen:

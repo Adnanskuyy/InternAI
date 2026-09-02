@@ -1,8 +1,6 @@
 import json
 from pathlib import Path
 
-import pytest
-
 from app.adapters.registry import load_registry
 from app.retrieval.exact import (
     ExactDetector,
@@ -89,13 +87,14 @@ def test_mixed_query_returns_both_kinds(tmp_path):
     assert kinds == {"quran_numeric", "bukhari_primary"}
 
 
-def test_alias_conflict_raises(tmp_path):
+def test_ambiguous_alias_excluded(tmp_path):
     resolved = _resolved(tmp_path)
-    pairs = [("Sapi", 2)]
-    pairs.append(("Sapi", 3))  # same name, different surah -> loud conflict
-    with pytest.raises(ValueError, match="conflict"):
-        build_surah_aliases_from_pairs(pairs)
-    # and the real builder stays consistent on fixture data:
+    # Real corpus (2026-09-02): the Indonesian translation names both surah 15
+    # (Al-Hijr) and surah 52 (At-Tur) "Bukit". A name mapping to several surahs
+    # is ambiguous and must be excluded -- exact resolution never guesses.
+    aliases = build_surah_aliases_from_pairs([("Sapi", 2), ("Sapi", 3), ("Sapi", 2)])
+    assert "sapi" not in aliases
+    # unique fixture names stay resolvable:
     aliases = build_surah_aliases(resolved)
     assert aliases["al-baqarah"] == 2 and aliases["sapi"] == 2
 

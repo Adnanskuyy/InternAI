@@ -31,12 +31,14 @@ def build_surah_aliases_from_pairs(pairs) -> dict[str, int]:
     for name, surah_id in pairs:
         key = _normalize_name(name)
         if key in aliases and aliases[key] != surah_id:
-            raise ValueError(
-                f"surah alias conflict: {key!r} maps to both "
-                f"{aliases[key]} and {surah_id}"
-            )
-        aliases[key] = surah_id
-    return aliases
+            # Real corpora share translation names across surahs (e.g. the
+            # Indonesian "Bukit" covers both 15 Al-Hijr and 52 At-Tur). A name
+            # mapping to several surahs is ambiguous and is excluded entirely:
+            # exact resolution must never guess between conflicting ids.
+            aliases[key] = None
+            continue
+        aliases.setdefault(key, surah_id)
+    return {k: v for k, v in aliases.items() if v is not None}
 
 
 def build_surah_aliases(resolved: list[ResolvedSource]) -> dict[str, int]:

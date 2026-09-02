@@ -377,7 +377,7 @@ git commit -m "feat(w3): RetrievalHit + §20 pool constants + minimal language r
 
 **Interfaces:**
 - Consumes: `ResolvedSource` iterable from `app.adapters.registry.load_registry` (adapters yield `NormalizedDocument` with `metadata["surah_id"]`, `metadata["surah_name"]`, `metadata["surah_translation"]`, `metadata["surah_name_ar"]` for quran; `metadata["primary_reference"]` for bukhari).
-- Produces: `ExactMatch(source_id: str, matched_text: str, kind: str)` (`kind ∈ {"quran_numeric","quran_surah_name","bukhari_primary"}`); `ExactDetector(surah_aliases: dict[str, int], bukhari_primary: dict[str, list[str]]).detect(query: str) -> list[ExactMatch]`; `build_surah_aliases(resolved) -> dict[str, int]`; `build_bukhari_primary(resolved) -> dict[str, list[str]]` (raises `ValueError` on conflicting alias values). Detection is pure — no server. Used by Task 7 (validation via `point_id` + `client.retrieve`) and Task 9 (probes).
+- Produces: `ExactMatch(source_id: str, matched_text: str, kind: str)` (`kind ∈ {"quran_numeric","quran_surah_name","bukhari_primary"}`); `ExactDetector(surah_aliases: dict[str, int], bukhari_primary: dict[str, list[str]]).detect(query: str) -> list[ExactMatch]`; `build_surah_aliases(resolved) -> dict[str, int]`; `build_bukhari_primary(resolved) -> dict[str, list[str]]` (a name mapping to several surah ids is ambiguous and is **excluded** from the alias map — deviation 2026-09-02: the real corpus shares Indonesian translation names across surahs, e.g. "Bukit" = 15 Al-Hijr and 52 At-Tur, so the original raise-on-conflict crashed the whole alias build; exclusion keeps exact resolution guess-free). Detection is pure — no server. Used by Task 7 (validation via `point_id` + `client.retrieve`) and Task 9 (probes).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -474,9 +474,11 @@ def test_mixed_query_returns_both_kinds(tmp_path):
     assert kinds == {"quran_numeric", "bukhari_primary"}
 
 
-def test_alias_conflict_raises():
-    with pytest.raises(ValueError, match="conflict"):
-        build_surah_aliases_from_pairs([("Sapi", 2), ("Sapi", 3)])
+def test_ambiguous_alias_excluded():
+    # Deviation 2026-09-02: real corpus shares translation names across surahs
+    # ("Bukit" = 15 and 52) — ambiguous names are excluded, never guessed.
+    aliases = build_surah_aliases_from_pairs([("Sapi", 2), ("Sapi", 3), ("Sapi", 2)])
+    assert "sapi" not in aliases
 
 
 def test_build_bukhari_primary_shape(tmp_path):
@@ -492,7 +494,7 @@ def test_build_surah_aliases_fixture_values(tmp_path):
     assert aliases["ةرقبلا"] == 2  # fixture stores the Arabic name reversed; see note above
 ```
 
-Implement `build_surah_aliases_from_pairs(pairs)` (used by both the builder and the conflict test). Remove the initial confused `test_alias_conflict_raises` draft and keep only this corrected version.
+Implement `build_surah_aliases_from_pairs(pairs)` (used by both the builder and the ambiguity test). Remove the initial confused `test_alias_conflict_raises` draft and keep only this corrected version (renamed `test_ambiguous_alias_excluded` per the 2026-09-02 deviation).
 
 - [ ] **Step 2: Run tests to verify they fail**
 
@@ -538,12 +540,14 @@ def build_surah_aliases_from_pairs(pairs) -> dict[str, int]:
     for name, surah_id in pairs:
         key = _normalize_name(name)
         if key in aliases and aliases[key] != surah_id:
-            raise ValueError(
-                f"surah alias conflict: {key!r} maps to both "
-                f"{aliases[key]} and {surah_id}"
-            )
-        aliases[key] = surah_id
-    return aliases
+            # Real corpora share translation names across surahs (e.g. the
+            # Indonesian "Bukit" covers both 15 Al-Hijr and 52 At-Tur). A name
+            # mapping to several surahs is ambiguous and is excluded entirely:
+            # exact resolution must never guess between conflicting ids.
+            aliases[key] = None
+            continue
+        aliases.setdefault(key, surah_id)
+    return {k: v for k, v in aliases.items() if v is not None}
 
 
 def build_surah_aliases(resolved: list[ResolvedSource]) -> dict[str, int]:
@@ -615,16 +619,17 @@ class ExactDetector:
         return matches
 ```
 
-Then finish the conflict test against the real helper pair:
+Then finish the ambiguity test against the real helper pair (deviation 2026-09-02: replaced the raise-on-conflict test — real corpus legitimately shares names):
 
 ```python
-def test_alias_conflict_raises(tmp_path):
+def test_ambiguous_alias_excluded(tmp_path):
     resolved = _resolved(tmp_path)
-    pairs = [("Sapi", 2)]
-    pairs.append(("Sapi", 3))  # same name, different surah -> loud conflict
-    with pytest.raises(ValueError, match="conflict"):
-        build_surah_aliases_from_pairs(pairs)
-    # and the real builder stays consistent on fixture data:
+    # Real corpus (2026-09-02): the Indonesian translation names both surah 15
+    # (Al-Hijr) and surah 52 (At-Tur) "Bukit". A name mapping to several surahs
+    # is ambiguous and must be excluded -- exact resolution never guesses.
+    aliases = build_surah_aliases_from_pairs([("Sapi", 2), ("Sapi", 3), ("Sapi", 2)])
+    assert "sapi" not in aliases
+    # unique fixture names stay resolvable:
     aliases = build_surah_aliases(resolved)
     assert aliases["al-baqarah"] == 2 and aliases["sapi"] == 2
 ```

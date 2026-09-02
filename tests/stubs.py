@@ -7,6 +7,7 @@ from qdrant_client.models import SparseVector
 class StubDense:
     model_name = "stub-dense"
     dim = 8
+    QUERY_PREFIX = "query: "
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         out = []
@@ -16,6 +17,9 @@ class StubDense:
             norm = math.sqrt(sum(v * v for v in vec)) or 1.0
             out.append([v / norm for v in vec])
         return out
+
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        return self.embed([self.QUERY_PREFIX + t for t in texts])
 
 
 class StubSparse:

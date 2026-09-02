@@ -27,3 +27,23 @@ def test_stub_sparse_is_deterministic():
     assert isinstance(v1[0], SparseVector)
     assert v1[0].indices and v1[0].values
     assert len(v1[0].indices) == len(v1[0].values)
+
+
+def test_embed_queries_exists_on_protocol_implementations():
+    # DenseEncoder is a non-runtime_checkable Protocol; assert structurally.
+    assert hasattr(STDense, "embed_queries")
+    assert hasattr(StubDense, "embed_queries")
+
+
+def test_stdense_query_prefix_constant():
+    assert STDense.QUERY_PREFIX == "query: "
+    assert STDense.PASSAGE_PREFIX == "passage: "
+
+
+def test_stub_dense_embed_queries_applies_prefix():
+    stub = StubDense()
+    plain = stub.embed(["hello"])
+    queried = stub.embed_queries(["hello"])
+    assert queried != plain  # "query: hello" hashes differently from "hello"
+    assert queried == stub.embed(["query: hello"])
+    assert stub.embed_queries(["a", "a"])[0] == stub.embed_queries(["a", "a"])[1]

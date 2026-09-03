@@ -709,6 +709,8 @@ git commit -m "feat(w4): §16.1 rule-based intent & topic classifier with config
 
 ### Task 6: §16.2 terminology normalizer + verified dictionary (Task 4.2)
 
+> **Decision note (2026-09-03, controller-approved amendment):** the literal attestation rule proved unsatisfiable against the real corpus (Uthmani Arabic is fully diacritized; dictionary variants are plain). Per user decision, the attestation test strips Unicode combining marks (Mn, _strip_harakat in tests/test_terminology.py) from the corpus blob before matching - harakat-insensitive attestation. Unattested variants were deleted (wudhlu, blution, saum, sawm, shiyam, du'a, polytheism) and judgement day replaced with day of judgement; the authoritative dictionary state is the committed config/synonyms.json (20 groups, all attested). Known finding: plain-Arabic variants are BM25-inert vs the diacritized index (fastembed tokenization) - measured by the A/B, reported in W4.
+
 **Files:**
 - Create: `app/rag/terminology.py`
 - Modify: `config/synonyms.json` (extend 14 → 20 groups)

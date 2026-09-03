@@ -82,3 +82,36 @@ def test_build_detector_once_convention():
     src = inspect.getsource(cli.main) + inspect.getsource(cli.run_retrieval_eval)
     assert "build_detector(" in src
     assert src.count("build_surah_aliases(") == 0  # aliases built only inside build_detector
+
+
+def test_compose_slug_combinations():
+    from scripts.evaluate_retrieval import compose_slug
+    assert compose_slug("dense", "golden", "none", "none") == "dense"
+    assert compose_slug("dense", "detected", "none", "none") == "dense-detected"
+    assert compose_slug("dense+sparse", "golden", "sparse", "none") == "dense-sparse-expanded"
+    assert compose_slug("sparse", "golden", "sparse", "none") == "sparse-expanded"
+    assert compose_slug("dense", "golden", "none", "id") == "dense-ar-id"
+    assert compose_slug("dense", "detected", "sparse", "en") == "dense-detected-expanded-ar-en"
+
+
+def test_routing_lang_modes():
+    from scripts.evaluate_retrieval import routing_lang
+    assert routing_lang("What are the five pillars of Islam?", "en", "golden") == "en"
+    assert routing_lang("What are the five pillars of Islam?", "id", "detected") == "en"
+    assert routing_lang("ما هي فرائض الوضوء؟", "ar", "detected") == "ar"
+
+
+def test_detection_by_language():
+    from scripts.evaluate_retrieval import detection_by_language
+    rows = [
+        {"language": "id", "detected_lang": "id"},
+        {"language": "id", "detected_lang": "id"},
+        {"language": "en", "detected_lang": "id"},
+    ]
+    assert detection_by_language(rows) == {"en": 0.0, "id": 1.0}
+
+
+def test_main_rejects_expansion_without_sparse_mode():
+    with pytest.raises(SystemExit) as exc:
+        main(["--expansion", "sparse", "--mode", "dense"])
+    assert exc.value.code == 2

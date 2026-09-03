@@ -33,6 +33,35 @@ DEFAULT_CONFIG = "config/sources.json"
 DEFAULT_OUT_DIR = "evaluation/results"
 DEFAULT_TOP_K = 10
 MODES = ("dense", "sparse", "dense+sparse")
+LANG_SOURCES = ("golden", "detected")
+EXPANSIONS = ("none", "sparse")
+AR_TRANSLATE = ("none", "id", "en")
+DEFAULT_TOPICS = "config/topics.json"
+DEFAULT_SYNONYMS = "config/synonyms.json"
+
+
+def compose_slug(mode: str, lang_source: str, expansion: str, ar_translate: str) -> str:
+    parts = [mode.replace("+", "-")]
+    if lang_source == "detected":
+        parts.append("detected")
+    if expansion == "sparse":
+        parts.append("expanded")
+    if ar_translate != "none":
+        parts.append(f"ar-{ar_translate}")
+    return "-".join(parts)
+
+
+def routing_lang(question: str, golden: str, lang_source: str) -> str:
+    from app.retrieval.language import detect_language
+    return detect_language(question) if lang_source == "detected" else golden
+
+
+def detection_by_language(rows: list[dict]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for lang in sorted({r["language"] for r in rows}):
+        subset = [r for r in rows if r["language"] == lang]
+        out[lang] = sum(1 for r in subset if r["detected_lang"] == r["language"]) / len(subset)
+    return out
 
 def metric_names(top_k: int = DEFAULT_TOP_K) -> tuple[str, ...]:
     # recall@5/precision@5 are always computed at 5; the rest follow top_k.
@@ -104,16 +133,35 @@ def _select_scored(questions: list[dict]) -> tuple[list[dict], int]:
 
 
 def run_retrieval_eval(
-    client: QdrantClient, collection: str, mode: str, top_k: int, detector: ExactDetector
+    client: QdrantClient,
+    collection: str,
+    mode: str,
+    top_k: int,
+    detector: ExactDetector,
+    *,
+    lang_source: str = "golden",
+    sparse_query_transformer=None,
+    topics: dict | None = None,
 ) -> tuple[list[dict], int]:
+    from app.rag.query_analyzer import classify_query
+    from app.retrieval.language import detect_language
+
     questions = json.loads(Path("evaluation/questions.json").read_text(encoding="utf-8"))
-    retriever = build_retriever(client, collection, mode, detector)
+    retriever = build_retriever(
+        client, collection, mode, detector,
+        sparse_query_transformer=sparse_query_transformer,
+    )
     scored, skipped = _select_scored(questions)
     rows: list[dict] = []
     for q in scored:
-        hits = retriever.search(q["question"], lang=q["language"], top_k=top_k)
+        detected = detect_language(q["question"])
+        analysis = classify_query(q["question"], topics) if topics else None
+        hits = retriever.search(
+            q["question"], lang=routing_lang(q["question"], q["language"], lang_source), top_k=top_k
+        )
         rows.append({
-            "id": q["id"], "language": q["language"],
+            "id": q["id"], "language": q["language"], "detected_lang": detected,
+            "intent": analysis.intent if analysis else "", "topic": analysis.topic if analysis else "",
             "question": q["question"],
             "retrieved": [h.source_id for h in hits],
             "expected": q["expected"], "grades": q["grades"],
@@ -148,13 +196,18 @@ def _write_csv(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Week 3 retrieval baseline evaluation (§27)")
+    parser = argparse.ArgumentParser(description="Week 4 query-understanding evaluation (§16, §27)")
     parser.add_argument("--mode", choices=MODES, default="dense")
     parser.add_argument("--url", default=os.environ.get("QDRANT_URL", DEFAULT_URL))
     parser.add_argument("--collection", default=DEFAULT_COLLECTION)
     parser.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    parser.add_argument("--lang-source", choices=LANG_SOURCES, default="golden")
+    parser.add_argument("--expansion", choices=EXPANSIONS, default="none")
+    parser.add_argument("--ar-translate", choices=AR_TRANSLATE, default="none")
     parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
     args = parser.parse_args(argv)
+    if args.expansion == "sparse" and "sparse" not in args.mode:
+        parser.error("--expansion sparse requires --mode to include sparse")
 
     try:
         client = QdrantClient(url=args.url, timeout=5)
@@ -164,30 +217,47 @@ def main(argv: list[str] | None = None) -> int:
 
     resolved = load_registry(Path(DEFAULT_CONFIG), Path(DEFAULT_SOURCE_ROOT))
     detector = build_detector(resolved)
-    rows, skipped = run_retrieval_eval(client, args.collection, args.mode, args.top_k, detector)
+    sparse_query_transformer = None
+    if args.expansion == "sparse":
+        from functools import partial
+
+        from app.rag.terminology import expand_query, load_synonyms
+
+        synonyms = load_synonyms(Path(DEFAULT_SYNONYMS))
+        sparse_query_transformer = partial(expand_query, synonyms=synonyms)
+    from app.rag.query_analyzer import load_topics
+
+    topics = load_topics(Path(DEFAULT_TOPICS))  # classifier columns recorded in every run
+    rows, skipped = run_retrieval_eval(
+        client, args.collection, args.mode, args.top_k, detector,
+        lang_source=args.lang_source,
+        sparse_query_transformer=sparse_query_transformer,
+        topics=topics,
+    )
     probes = run_probe_eval(client, args.collection, detector)
     agg = aggregate_by_language(rows, top_k=args.top_k)
     tag = date.today().isoformat()
-    slug = args.mode.replace("+", "-")
+    slug = compose_slug(args.mode, args.lang_source, args.expansion, args.ar_translate)
     names = metric_names(args.top_k)
 
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w3-baseline-{slug}-summary.csv",
+        Path(args.out_dir) / f"{tag}-w4-{slug}-summary.csv",
         ["language", "questions", *names],
         [{"language": lang, **vals} for lang, vals in agg.items()],
     )
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w3-baseline-{slug}-per-question.csv",
-        ["id", "language", "retrieved", "expected", *names],
+        Path(args.out_dir) / f"{tag}-w4-{slug}-per-question.csv",
+        ["id", "language", "detected_lang", "intent", "topic", "retrieved", "expected", *names],
         [
-            {"id": r["id"], "language": r["language"],
+            {"id": r["id"], "language": r["language"], "detected_lang": r["detected_lang"],
+             "intent": r["intent"], "topic": r["topic"],
              "retrieved": " ".join(r["retrieved"]), "expected": " ".join(r["expected"]),
              **_score_row(r["retrieved"], r["expected"], r["grades"], args.top_k)}
             for r in rows
         ],
     )
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w3-baseline-{slug}-exact-ref.csv",
+        Path(args.out_dir) / f"{tag}-w4-{slug}-exact-ref.csv",
         ["id", "query", "expected_source_id", "detected", "validated"],
         [{k: p[k] for k in ("id", "query", "expected_source_id", "detected", "validated")}
          for p in probes],
@@ -199,6 +269,9 @@ def main(argv: list[str] | None = None) -> int:
     for lang, vals in agg.items():
         print(f"[eval] {lang}: {recall_key}={vals[recall_key]:.3f} {ndcg_key}={vals[ndcg_key]:.3f} "
               f"{mrr_key}={vals[mrr_key]:.3f} questions={vals['questions']}")
+    if args.lang_source == "detected":
+        for lang, acc in detection_by_language(rows).items():
+            print(f"[eval] detection-accuracy {lang}: {acc:.3f}")
     positives = [p["detected"] for p in probes if not p["negative"]]
     print(f"[eval] exact-ref detection-only (positive probes)={exact_reference_accuracy(positives):.3f} "
           f"validated (all probes)={exact_reference_accuracy([p['validated'] for p in probes]):.3f}")

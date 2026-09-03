@@ -602,8 +602,8 @@ def test_english_keyword_hits_topic():
 
 def test_word_boundary_no_false_positive():
     assert classify_query(" embark on a journey", TOPICS).topic is None  # no 'riba' inside other words
-    analysis = classify_query("The caravan traded goods", TOPICS)
-    assert analysis.topic == "muamalah"  # 'trade' matches by word boundary
+    analysis = classify_query("The caravan did trade in goods", TOPICS)
+    assert analysis.topic == "muamalah"  # 'trade' matches standalone by word boundary
 
 
 def test_no_hit_defaults_to_other():

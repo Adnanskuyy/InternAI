@@ -71,11 +71,15 @@
 
 **Deliverable:** intent/topic classifier, terminology ID–AR synonyms, query expansion.
 
-- [ ] Task 4.1: Intent & topic classifier (§16.1).
-- [ ] Task 4.2: Terminology / synonym normalizer (§16.2) — verified dictionary preferred; expansion feeds **sparse** path only (v1 F4).
-- [ ] Task 4.3: Query expansion (ID + AR + optional EN), wired into retrieval.
-- [ ] Task 4.4: Per-language query routing (detect query language → target search field).
-- [ ] Task 4.5: A/B eval — baseline vs expanded vs routed, per-language metrics.
+- [x] Task 4.1: Intent & topic classifier (§16.1).
+- [x] Task 4.2: Terminology / synonym normalizer (§16.2) — verified dictionary preferred; expansion feeds **sparse** path only (v1 F4).
+- [x] Task 4.3: Query expansion (ID + AR + optional EN), wired into retrieval.
+- [x] Task 4.4: Per-language query routing (detect query language → target search field).
+- [x] Task 4.5: A/B eval — baseline vs expanded vs routed, per-language metrics.
+
+**Decision note (2026-09-03, user-approved; Task 6):** §16.2 attestation is harakat-insensitive (`_strip_harakat`, Unicode Mn) — plain dictionary variants attest against the fully diacritized Uthmani corpus. Unattested variants deleted, `judgement day` → `day of judgement`; committed `config/synonyms.json` (20 groups, all attested) is authoritative. Known effect, measured in the W4 A/B: plain-Arabic variants are BM25-inert vs the diacritized index (fastembed tokenizes harakat, zero token overlap) — see the Week 4 report.
+
+**Plan-sync note (2026-09-03, Task 4 deviations):** plan text synced to implementation — `load_registry(config, root)` argument order (was swapped in the plan snippet) and the `filterwarnings` origin `qdrant_client.qdrant_remote` (commit d7a6688).
 
 ## Week 5 — Context (Pedoman §29 W5; §§16.3–16.4, 24)
 

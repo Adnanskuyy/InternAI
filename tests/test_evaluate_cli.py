@@ -73,3 +73,12 @@ def test_main_help_exits_zero(capsys):
         main(["--help"])
     assert exc.value.code == 0
     assert "mode" in capsys.readouterr().out
+
+
+def test_build_detector_once_convention():
+    # regression guard: probe eval and retrieval share one detector instance
+    import inspect
+    from scripts import evaluate_retrieval as cli
+    src = inspect.getsource(cli.main) + inspect.getsource(cli.run_retrieval_eval)
+    assert "build_detector(" in src
+    assert src.count("build_surah_aliases(") == 0  # aliases built only inside build_detector

@@ -46,3 +46,18 @@ def test_routed_dense_search_returns_hits(client):
     )
     hits = retriever.search("Bagaimana tata cara puasa di bulan Ramadhan?", lang="id", top_k=5)
     assert hits and all(h.payload.get("reference") for h in hits)
+
+
+def test_routed_dense_search_en_and_ar_paths(client):
+    from app.retrieval.balanced import BalancedRetriever
+    from app.retrieval.dense import DenseRetriever
+    from app.indexing.embedding import STDense
+
+    retriever = BalancedRetriever(
+        client, COLLECTION, dense=DenseRetriever(client, COLLECTION, STDense()),
+        paths=("dense",),
+    )
+    en_hits = retriever.search("How should one perform wudu before prayer?", lang="en", top_k=5)
+    assert en_hits and all(h.payload.get("reference") for h in en_hits)
+    ar_hits = retriever.search("ما هي فرائض الوضوء؟", lang="ar", top_k=5)
+    assert ar_hits and all(h.payload.get("reference") for h in ar_hits)

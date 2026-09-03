@@ -73,18 +73,27 @@ def aggregate_by_language(rows: list[dict], top_k: int = DEFAULT_TOP_K) -> dict[
     return agg
 
 
-def build_retriever(client: QdrantClient, collection: str, mode: str) -> BalancedRetriever:
-    root, config = Path(DEFAULT_SOURCE_ROOT), Path(DEFAULT_CONFIG)
-    resolved = load_registry(config, root)
+def build_detector(resolved) -> ExactDetector:
+    return ExactDetector(build_surah_aliases(resolved), build_bukhari_primary(resolved))
+
+
+def build_retriever(
+    client: QdrantClient,
+    collection: str,
+    mode: str,
+    detector: ExactDetector,
+    *,
+    sparse_query_transformer=None,
+) -> BalancedRetriever:
     dense = STDense() if "dense" in mode else None
     sparse = FastembedBM25() if "sparse" in mode else None
-    exact = ExactDetector(build_surah_aliases(resolved), build_bukhari_primary(resolved))
     return BalancedRetriever(
         client, collection,
         dense=DenseRetriever(client, collection, dense) if dense else None,
         sparse=BM25Retriever(client, collection, sparse) if sparse else None,
-        exact=exact,
+        exact=detector,
         paths=tuple(mode.split("+")),
+        sparse_query_transformer=sparse_query_transformer,
     )
 
 
@@ -94,9 +103,11 @@ def _select_scored(questions: list[dict]) -> tuple[list[dict], int]:
     return scored, len(questions) - len(scored)
 
 
-def run_retrieval_eval(client: QdrantClient, collection: str, mode: str, top_k: int) -> tuple[list[dict], int]:
+def run_retrieval_eval(
+    client: QdrantClient, collection: str, mode: str, top_k: int, detector: ExactDetector
+) -> tuple[list[dict], int]:
     questions = json.loads(Path("evaluation/questions.json").read_text(encoding="utf-8"))
-    retriever = build_retriever(client, collection, mode)
+    retriever = build_retriever(client, collection, mode, detector)
     scored, skipped = _select_scored(questions)
     rows: list[dict] = []
     for q in scored:
@@ -110,11 +121,8 @@ def run_retrieval_eval(client: QdrantClient, collection: str, mode: str, top_k: 
     return rows, skipped
 
 
-def run_probe_eval(client: QdrantClient, collection: str) -> list[dict]:
+def run_probe_eval(client: QdrantClient, collection: str, detector: ExactDetector) -> list[dict]:
     probes = json.loads(Path("evaluation/reference_queries.json").read_text(encoding="utf-8"))
-    root, config = Path(DEFAULT_SOURCE_ROOT), Path(DEFAULT_CONFIG)
-    resolved = load_registry(config, root)
-    detector = ExactDetector(build_surah_aliases(resolved), build_bukhari_primary(resolved))
     from app.indexing.indexer import point_id
 
     results = []
@@ -154,8 +162,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[eval] ERROR: cannot connect to Qdrant at {args.url} ({type(exc).__name__})")
         return 1
 
-    rows, skipped = run_retrieval_eval(client, args.collection, args.mode, args.top_k)
-    probes = run_probe_eval(client, args.collection)
+    resolved = load_registry(Path(DEFAULT_CONFIG), Path(DEFAULT_SOURCE_ROOT))
+    detector = build_detector(resolved)
+    rows, skipped = run_retrieval_eval(client, args.collection, args.mode, args.top_k, detector)
+    probes = run_probe_eval(client, args.collection, detector)
     agg = aggregate_by_language(rows, top_k=args.top_k)
     tag = date.today().isoformat()
     slug = args.mode.replace("+", "-")

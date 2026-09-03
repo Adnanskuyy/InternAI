@@ -1,0 +1,10 @@
+{
+  "thaharah": {"keywords": ["wudhu", "wudu", "berwudhu", "najis", "bersuci", "thaharah", "الوضوء", "وضوء", "طهارة"], "sources": ["quran", "bukhari"]},
+  "salat": {"keywords": ["shalat", "sholat", "salat", "solat", "prayer", "iqamah", "berjamaah", "الصلاة", "صلاة"], "sources": ["quran", "bukhari"]},
+  "zakat": {"keywords": ["zakat", "zakah", "sedekah", "alms", "زكاة"], "sources": ["quran", "bukhari"]},
+  "sawm": {"keywords": ["puasa", "fasting", "sawm", "shiyam", "ramadhan", "صوم"], "sources": ["quran", "bukhari"]},
+  "hajj": {"keywords": ["hajj", "haji", "pilgrimage", "umrah", "حج"], "sources": ["quran", "bukhari"]},
+  "aqidah": {"keywords": ["tauhid", "iman", "syirik", "arkan", "rukun", "pillars", "faith", "أركان", "الإسلام"], "sources": ["quran", "bukhari"]},
+  "muamalah": {"keywords": ["riba", "usury", "jual beli", "trade", "الربا"], "sources": ["quran", "bukhari"]},
+  "akhlak": {"keywords": ["taubat", "tobat", "akhlak", "adab", "repentance", "توبة"], "sources": ["quran", "bukhari"]}
+}

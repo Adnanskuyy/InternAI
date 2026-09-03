@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
     "fastembed==0.8.0",
+    "googletrans>=4.0.2",
     "openai>=1.0,<4",
     "pydantic>=2.13.4",
     "qdrant-client>=1.12",

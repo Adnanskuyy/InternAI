@@ -455,7 +455,7 @@ def run_retrieval_eval(
 ```
 
 ```python
-    resolved = load_registry(Path(DEFAULT_SOURCE_ROOT), Path(DEFAULT_CONFIG))
+    resolved = load_registry(Path(DEFAULT_CONFIG), Path(DEFAULT_SOURCE_ROOT))
     detector = build_detector(resolved)
     rows, skipped = run_retrieval_eval(client, args.collection, args.mode, args.top_k, detector)
     probes = run_probe_eval(client, args.collection, detector)
@@ -488,7 +488,7 @@ In `pyproject.toml`, extend the pytest section:
 [tool.pytest.ini_options]
 pythonpath = ["."]
 markers = ["slow: long-running tests gated by RUN_SLOW=1"]
-filterwarnings = ["ignore::UserWarning:qdrant_client.qdrant_client"]
+filterwarnings = ["ignore::UserWarning:qdrant_client.qdrant_remote"]
 ```
 
 Identify the warning's true origin if the filter misses it:
@@ -1042,7 +1042,7 @@ add the guard right after `args = parser.parse_args(argv)`:
 extend the detector block from Task 4 with the transformer wiring:
 
 ```python
-    resolved = load_registry(Path(DEFAULT_SOURCE_ROOT), Path(DEFAULT_CONFIG))
+    resolved = load_registry(Path(DEFAULT_CONFIG), Path(DEFAULT_SOURCE_ROOT))
     detector = build_detector(resolved)
     sparse_query_transformer = None
     if args.expansion == "sparse":

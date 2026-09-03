@@ -30,3 +30,9 @@ def test_probe_expected_ids_exist_in_corpus():
     for p in PROBES:
         if p["expected_source_id"]:
             assert p["expected_source_id"] in corpus_ids, p["id"]
+
+
+def test_ambiguous_fallthrough_probe_present():
+    bukit = [p for p in PROBES if p["query"] == "Bukit 15"]
+    assert len(bukit) == 1
+    assert bukit[0]["negative"] is True and bukit[0]["expected_source_id"] == ""

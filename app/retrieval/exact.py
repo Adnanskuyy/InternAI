@@ -1,7 +1,10 @@
 import re
+import logging
 from dataclasses import dataclass
 
 from app.adapters.registry import ResolvedSource
+
+logger = logging.getLogger(__name__)
 
 KIND_QURAN_NUMERIC = "quran_numeric"
 KIND_QURAN_NAME = "quran_surah_name"
@@ -28,7 +31,7 @@ def _normalize_name(name: str) -> str:
 
 
 def build_surah_aliases_from_pairs(pairs) -> dict[str, int]:
-    aliases: dict[str, int] = {}
+    aliases: dict[str, int | None] = {}
     for name, surah_id in pairs:
         key = _normalize_name(name)
         if key in aliases and aliases[key] != surah_id:
@@ -39,6 +42,9 @@ def build_surah_aliases_from_pairs(pairs) -> dict[str, int]:
             aliases[key] = None
             continue
         aliases.setdefault(key, surah_id)
+    dropped = sorted(k for k, v in aliases.items() if v is None)
+    if dropped:
+        logger.warning("surah aliases dropped (ambiguous, never guessed): %s", dropped)
     return {k: v for k, v in aliases.items() if v is not None}
 
 
@@ -85,12 +91,12 @@ class ExactDetector:
     def detect(self, query: str) -> list[ExactMatch]:
         matches: list[ExactMatch] = []
         numeric = [
-            ExactMatch(f"quran:{s}:{v}", m.group(0), KIND_QURAN_NUMERIC)
+            ExactMatch(f"quran:{int(s)}:{int(v)}", m.group(0), KIND_QURAN_NUMERIC)
             for m in _NUMERIC_RE.finditer(query)
             for s, v in [m.groups()]
         ]
         numeric += [
-            ExactMatch(f"quran:{s}:{v}", m.group(0), KIND_QURAN_NUMERIC)
+            ExactMatch(f"quran:{int(s)}:{int(v)}", m.group(0), KIND_QURAN_NUMERIC)
             for m in _NUMERIC_AYAT_RE.finditer(query)
             for s, v in [m.groups()]
         ]
@@ -106,6 +112,6 @@ class ExactDetector:
                 surah = self._aliases.get(_normalize_name(m.group(1)))
                 if surah is not None:
                     matches.append(
-                        ExactMatch(f"quran:{surah}:{m.group(2)}", m.group(0), KIND_QURAN_NAME)
+                        ExactMatch(f"quran:{surah}:{int(m.group(2))}", m.group(0), KIND_QURAN_NAME)
                     )
         return matches

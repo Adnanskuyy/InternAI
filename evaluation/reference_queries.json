@@ -9,5 +9,6 @@
   {"id": "R08", "query": "Bukhari 1", "expected_source_id": "bukhari:book-1:row-1", "kind": "bukhari_primary", "negative": false},
   {"id": "R09", "query": "Bukhari 690b", "expected_source_id": "bukhari:book-10:row-85", "kind": "bukhari_primary", "negative": false},
   {"id": "R10", "query": "QS 2:999", "expected_source_id": "", "kind": "negative", "negative": true},
-  {"id": "R11", "query": "Bukhari", "expected_source_id": "", "kind": "negative", "negative": true}
+  {"id": "R11", "query": "Bukhari", "expected_source_id": "", "kind": "negative", "negative": true},
+  {"id": "R12", "query": "Bukit 15", "expected_source_id": "", "kind": "negative", "negative": true}
 ]

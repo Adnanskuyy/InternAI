@@ -1,4 +1,5 @@
 import json
+import logging
 from pathlib import Path
 
 from app.adapters.registry import load_registry
@@ -110,3 +111,24 @@ def test_build_surah_aliases_fixture_values(tmp_path):
     aliases = build_surah_aliases(_resolved(tmp_path))
     assert aliases["al-baqarah"] == 2 and aliases["sapi"] == 2
     assert aliases["ةرقبلا"] == 2  # fixture stores the Arabic name reversed; see note above
+
+
+def test_leading_zero_references_canonicalized(tmp_path):
+    det = _detector(tmp_path)
+    assert _ids(det.detect("QS 02:183")) == ["quran:2:183"]
+    assert _ids(det.detect("QS. 02:183")) == ["quran:2:183"]
+    assert _ids(det.detect("Surah 02 ayat 083")) == ["quran:2:83"]
+    assert _ids(det.detect("Al-Baqarah 083")) == ["quran:2:83"]
+
+
+def test_ambiguous_alias_build_warns(caplog):
+    with caplog.at_level(logging.WARNING, logger="app.retrieval.exact"):
+        build_surah_aliases_from_pairs([("Sapi", 2), ("Sapi", 3), ("Sapi", 2)])
+    assert any("sapi" in r.message and "dropped" in r.message for r in caplog.records)
+
+
+def test_ambiguous_name_does_not_resolve(tmp_path):
+    resolved = _resolved(tmp_path)
+    aliases = build_surah_aliases_from_pairs([("Bukit", 15), ("Bukit", 52), ("Sapi", 2)])
+    det = ExactDetector(aliases, build_bukhari_primary(resolved))
+    assert det.detect("Bukit 15") == []  # ambiguous: falls through to semantic retrieval

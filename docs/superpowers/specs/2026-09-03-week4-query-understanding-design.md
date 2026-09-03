@@ -41,7 +41,7 @@ mode=dense, golden-language routing): id recall@10 0.389 / nDCG@10 0.251 / MRR@1
    no LLM, no network, fully testable. `subtopic`/`issue` stay `null`;
    `source_preference` is recorded, not wired into retrieval filtering.
 3. **Verified dictionary (§16.2).** `config/synonyms.json` (14 groups from v1)
-   is extended to ~22 groups covering golden-set and conversation topics; a fast
+   is extended to 20 groups covering golden-set and conversation topics; a fast
    corpus-attestation test asserts every ID/AR/EN variant occurs in the source
    corpus (streaming the W1 adapters — offline, no server). Entries that do not
    occur are replaced with corpus-attested variants. That is the pedoman's
@@ -120,14 +120,14 @@ app/retrieval/
 ├── base.py             # origin -> Literal; ROUTABLE_LANGS aliases LANGS
 └── language.py         # Arabic regex extended to full Arabic script blocks
 config/
-├── synonyms.json       # extended ~14 -> ~22 verified groups
+├── synonyms.json       # extended ~14 -> 20 verified groups
 └── topics.json         # NEW: topic -> {keywords: [...], sources: [...]}
 evaluation/
 └── reference_queries.json  # + 'Bukit 15' negative probe (ambiguous fall-through)
 scripts/
 └── evaluate_retrieval.py   # + --lang-source, --expansion, --ar-translate; detector-once
 tests/
-├── test_query_analyzer.py, test_terminology.py, test_synonyms_corpus.py,
+├── test_query_analyzer.py, test_terminology.py (incl. corpus attestation),
 │   test_translation.py                                   (new)
 └── test_exact.py, test_balanced.py, test_language.py, test_reference_queries.py,
     test_evaluate_cli.py, test_retrieval_real.py          (extended)
@@ -187,8 +187,8 @@ pyproject.toml            # + filterwarnings (qdrant version-check), googletrans
 - New flags: `--lang-source {golden,detected}` (default `golden`),
   `--expansion {none,sparse}` (default `none`), `--ar-translate {none,id,en}`
   (default `none`).
-- Guards: `--expansion sparse` with `--mode dense` → loud `ValueError`
-  (expansion is sparse-only; prevents meaningless configs).
+- Guards: `--expansion sparse` with `--mode dense` → argparse `parser.error`
+  → exit code 2 (expansion is sparse-only; prevents meaningless configs).
 - One `ExactDetector` built per run, shared by retriever and probe eval.
 - `--lang-source detected`: `detect_language(question)` decides routing;
   `detected_lang` recorded per question (column present in all W4 runs).
@@ -202,7 +202,7 @@ pyproject.toml            # + filterwarnings (qdrant version-check), googletrans
 ## Error handling
 
 - Qdrant unreachable → clear message + exit 1 (unchanged).
-- `--expansion sparse` + `--mode dense` → loud `ValueError`.
+- `--expansion sparse` + `--mode dense` → argparse `parser.error` → exit code 2.
 - Translation failure (network, HTTP 5xx, banned IP, missing cache entry) →
   `TranslationError` → CLI exit 1 with cause; no silent fallback.
 - Malformed `synonyms.json` / `topics.json` schema → loud `ValueError` naming
@@ -217,9 +217,9 @@ Fast suite (stubs + local Qdrant shim; no models, no server, no network):
   word-boundary no-false-positives; no-hit → `other`/null; source_preference
   mapping; loader schema guard.
 - `test_terminology.py` — loader guard; expansion appends deduped variants;
-  unmatched query unchanged; partial-boundary cases.
-- `test_synonyms_corpus.py` — every variant corpus-attested (offline registry
-  streaming; case-insensitive Latin, substring Arabic).
+  unmatched query unchanged; partial-boundary cases; every variant corpus-
+  attested (offline registry streaming; case-insensitive Latin, substring
+  Arabic).
 - `test_translation.py` — non-ar passthrough; cache hit; miss →
   `TranslationError`; `translate_batch` with stubbed Translator (monkeypatched
   at the lazy-import point) incl. error mapping; no real network.

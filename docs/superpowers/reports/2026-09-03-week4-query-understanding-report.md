@@ -34,7 +34,7 @@ Components delivered:
 - **`app/retrieval/base.py`, `language.py`** (Task 2) - `origin` is a `Literal`; `ROUTABLE_LANGS` aliases `LANGS`; Arabic detection covers the full Arabic Unicode blocks (W3 structural carry-overs closed).
 - **`app/retrieval/balanced.py`** (Task 3) - exact hits deduped among themselves (self-dedupe, W3 carry-over closed) and the sparse-only expansion hook (`sparse_query_transformer`) - expansion never touches the dense path (v1 F4).
 - **`scripts/evaluate_retrieval.py`** (Tasks 4, 7, 9) - detector built once and shared by retrieval + probes (W3 carry-over closed); `filterwarnings` pins `qdrant_client.qdrant_remote` so the fast suite is pristine; new CLI flags `--lang-source detected|golden`, `--expansion none|sparse`, `--ar-translate none|id|en`; classifier `intent`/`topic` columns recorded in every run's per-question CSV; w4 slug naming (`{date}-w4-{slug}-*.csv`); the two `--ar-translate` runs write a committed translation-cache JSON before retrieval.
-- **`app/rag/query_analyzer.py`, `config/topics.json`** (Task 5) - §16.1 rule-based intent (exact_ref / topical / followup) & topic classifier over 8 topics, keyword/regex driven, no LLM.
+- **`app/rag/query_analyzer.py`, `config/topics.json`** (Task 5) - §16.1 rule-based intent & topic classifier over 8 topics: a topic-lexicon hit → `intent="fiqh_question"` with the matched topic and its `source_preference` (from the topic's `sources`), no hit → `intent="other"` with topic `null`; Arabic substring / Latin word-boundary keyword matching, no LLM.
 - **`app/rag/terminology.py`, `config/synonyms.json`** (Task 6) - §16.2 terminology expander + corpus-verified synonym dictionary (20 groups); attestation is harakat-insensitive (`_strip_harakat`, Unicode Mn) per the user-approved decision; unattested variants deleted, `judgement day` → `day of judgement`.
 - **`app/rag/translation.py`** (Task 8) - py-googletrans 4.0.2 adapter: bulk `translate_batch` with `TranslationsError` aggregation + cached sync `GoogleTranslateTransformer` implementing the transformer protocol.
 - **`tests/test_retrieval_real.py`** (Task 4, extended) - slow smoke now covers routed dense search over the `en` and `ar` paths (W3 carry-over closed), so "routing regressed" is separable from "model quality is poor".
@@ -165,7 +165,7 @@ Components delivered:
 - **Context resolver** (§24, Task 5.2): resolve follow-ups ("hadis yang tadi") against `last_evidence_ids`.
 - **Standalone question generator** (§16.4, Task 5.3): turn → standalone query, then re-retrieve.
 - **Context + follow-up eval** (§28, Task 5.4): detection accuracy, standalone correctness, context-switch accuracy, resolution accuracy, recall@10 after resolution, citation correctness per turn.
-- **Carry-in candidates from W4:** the ar-translate transformer is a natural input to the standalone-question pipeline (standalone queries in ar may also want translation); the §16.1 classifier's followup intent is the router hook for W5's resolver.
+- **Carry-in candidates from W4:** the ar-translate transformer is a natural input to the standalone-question pipeline (standalone queries in ar may also want translation); W5 adds stateful intent detection (follow-up / context-switch) on top of the stateless W4 classifier — the W4 classifier is the stateless topic layer only.
 
 ### Carry-overs (deferred minors from the review loops)
 

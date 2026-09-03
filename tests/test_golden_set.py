@@ -6,7 +6,7 @@ from app.adapters.bukhari import BukhariAdapter
 from app.adapters.quran import QuranAdapter
 
 QUESTIONS = json.loads(Path("evaluation/questions.json").read_text(encoding="utf-8"))
-ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
 
 
 def test_all_questions_have_required_fields():

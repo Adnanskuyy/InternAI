@@ -1,6 +1,6 @@
 import re
 
-ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
 
 ID_STOPWORDS = {
     "yang", "apa", "apakah", "bagaimana", "siapa", "berapa", "adalah", "itu",

@@ -26,3 +26,9 @@ def test_empty_defaults_to_indonesian():
 def test_non_string_raises():
     with pytest.raises(ValueError):
         detect_language(None)  # type: ignore[arg-type]
+
+
+def test_extended_arabic_blocks_detected():
+    assert detect_language("\u08A0\u0640 test") == "ar"      # Arabic Extended-A
+    assert detect_language("\uFDF2 test") == "ar"            # presentation forms (ligature)
+    assert detect_language("\uFE8D\uFE8E test") == "ar"      # presentation forms (isolated forms)

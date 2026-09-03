@@ -1,8 +1,13 @@
 from dataclasses import dataclass, field
+from typing import Literal
+
+from app.indexing.indexer import LANGS
 
 QURAN_POOL = 15
 HADITH_POOL = 20
-ROUTABLE_LANGS = ("ar", "id", "en")
+ROUTABLE_LANGS = LANGS
+
+HitOrigin = Literal["exact", "dense", "sparse"]
 
 
 @dataclass
@@ -10,5 +15,5 @@ class RetrievalHit:
     source_id: str
     score: float
     rank: int
-    origin: str  # "exact" | "dense" | "sparse"
+    origin: HitOrigin
     payload: dict = field(default_factory=dict)

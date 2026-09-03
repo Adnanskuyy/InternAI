@@ -42,6 +42,7 @@ class BalancedRetriever:
         quran_pool: int = QURAN_POOL,
         hadith_pool: int = HADITH_POOL,
         query_transformer: Optional[Callable[[str, str], tuple[str, str]]] = None,
+        sparse_query_transformer: Optional[Callable[[str], str]] = None,
     ):
         if not paths or any(p not in ("dense", "sparse") for p in paths):
             raise ValueError(f"paths must be a non-empty subset of ('dense','sparse'), got {paths!r}")
@@ -57,6 +58,7 @@ class BalancedRetriever:
         self._paths = tuple(paths)
         self._pools = {QURAN_TYPE: quran_pool, HADITH_TYPE: hadith_pool}
         self._transformer = query_transformer
+        self._sparse_transformer = sparse_query_transformer
 
     def search(
         self,
@@ -69,25 +71,28 @@ class BalancedRetriever:
         if lang not in ROUTABLE_LANGS:
             raise ValueError(f"lang must be one of {ROUTABLE_LANGS}, got {lang!r}")
 
-        hits: list[RetrievalHit] = []
+        exact_hits: dict[str, RetrievalHit] = {}
         if self._exact is not None:
             for match in self._exact.detect(query):
                 records = self._client.retrieve(
                     self._collection, ids=[point_id(match.source_id)], with_payload=True
                 )
                 for record in records:
-                    hits.append(
+                    exact_hits.setdefault(
+                        match.source_id,
                         RetrievalHit(
                             source_id=match.source_id, score=1.0, rank=0,
                             origin="exact", payload=dict(record.payload),
-                        )
+                        ),
                     )
+        hits = list(exact_hits.values())
 
         text = query
         if self._transformer is not None:
             text, lang = self._transformer(query, lang)
             if lang not in ROUTABLE_LANGS:
                 raise ValueError(f"lang must be one of {ROUTABLE_LANGS}, got {lang!r}")
+        sparse_text = self._sparse_transformer(text) if self._sparse_transformer is not None else text
 
         dense_ranked: list[RetrievalHit] = []
         sparse_ranked: list[RetrievalHit] = []
@@ -99,7 +104,7 @@ class BalancedRetriever:
                 )
             if "sparse" in self._paths:
                 sparse_ranked.extend(
-                    self._sparse.search(text, lang=lang, source_filter=pool_filter, limit=pool)
+                    self._sparse.search(sparse_text, lang=lang, source_filter=pool_filter, limit=pool)
                 )
         dense_ranked.sort(key=lambda h: h.score, reverse=True)
         sparse_ranked.sort(key=lambda h: h.score, reverse=True)

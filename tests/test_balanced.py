@@ -171,3 +171,60 @@ def test_invalid_paths_rejected(env):
     client, _ = env
     with pytest.raises(ValueError, match="paths"):
         BalancedRetriever(client, "w3col", dense=FakePoolRetriever({}), paths=("bm25",))
+
+
+def test_exact_hits_deduped_among_themselves(env):
+    client, _ = env
+
+    class DoubleDetector:
+        @staticmethod
+        def detect(query):
+            return [
+                type("M", (), {"source_id": "quran:2:183", "kind": "x", "matched_text": "q"})(),
+                type("M", (), {"source_id": "quran:2:183", "kind": "x", "matched_text": "q"})(),
+            ]
+
+    fake = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=fake, exact=DoubleDetector(), paths=("dense",))
+    hits = ret.search("QS 2:183", lang="id")
+    assert [h.source_id for h in hits] == ["quran:2:183"]  # single rank-0 hit
+    assert hits[0].rank == 0
+
+
+def test_sparse_transformer_expands_sparse_only(env):
+    client, _ = env
+    dense = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    sparse = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    ret = BalancedRetriever(
+        client, "w3col", dense=dense, sparse=sparse, paths=("dense", "sparse"),
+        sparse_query_transformer=lambda q: q + " variants",
+    )
+    ret.search("wudhu niat", lang="id")
+    assert {c["query"] for c in dense.calls} == {"wudhu niat"}
+    assert {c["query"] for c in sparse.calls} == {"wudhu niat variants"}
+
+
+def test_sparse_transformer_default_identity(env):
+    client, _ = env
+    sparse = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=FakePoolRetriever({}), sparse=sparse,
+                            paths=("dense", "sparse"))
+    ret.search("wudhu", lang="id")
+    assert {c["query"] for c in sparse.calls} == {"wudhu"}
+
+
+def test_sparse_transformer_receives_post_transformer_text(env):
+    client, _ = env
+
+    def all_paths_transformer(query, lang):
+        return "translated text", "en"
+
+    received = []
+    ret = BalancedRetriever(
+        client, "w3col", dense=FakePoolRetriever({}),
+        sparse=FakePoolRetriever({}), paths=("dense", "sparse"),
+        query_transformer=all_paths_transformer,
+        sparse_query_transformer=lambda q: (received.append(q), q.upper())[1],
+    )
+    ret.search("wudhu", lang="ar")
+    assert received == ["translated text"]  # expansion applies to post-translation text

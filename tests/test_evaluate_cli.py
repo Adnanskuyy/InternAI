@@ -115,3 +115,23 @@ def test_main_rejects_expansion_without_sparse_mode():
     with pytest.raises(SystemExit) as exc:
         main(["--expansion", "sparse", "--mode", "dense"])
     assert exc.value.code == 2
+
+
+def test_collect_ar_texts_by_lang_source():
+    from scripts.evaluate_retrieval import collect_ar_texts
+    questions = [
+        {"question": "ما هي فرائض الوضوء؟", "language": "ar"},
+        {"question": "Bagaimana cara wudhu?", "language": "id"},
+        {"question": "What are the five pillars of Islam?", "language": "en"},
+    ]
+    golden = collect_ar_texts(questions, "golden")
+    assert golden == ["ما هي فرائض الوضوء؟"]
+    detected = collect_ar_texts(questions, "detected")
+    assert "What are the five pillars of Islam?" not in detected
+    assert golden[0] in detected  # ar detected by script regardless of mode
+
+
+def test_main_rejects_bad_ar_translate(monkeypatch):
+    with pytest.raises(SystemExit) as exc:
+        main(["--ar-translate", "fr"])
+    assert exc.value.code == 2

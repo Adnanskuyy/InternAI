@@ -63,6 +63,17 @@ def detection_by_language(rows: list[dict]) -> dict[str, float]:
         out[lang] = sum(1 for r in subset if r["detected_lang"] == r["language"]) / len(subset)
     return out
 
+
+def collect_ar_texts(questions: list[dict], lang_source: str) -> list[str]:
+    from app.retrieval.language import detect_language
+
+    texts: list[str] = []
+    for q in questions:
+        lang = routing_lang(q["question"], q["language"], lang_source)
+        if lang == "ar" and q["question"] not in texts:
+            texts.append(q["question"])
+    return texts
+
 def metric_names(top_k: int = DEFAULT_TOP_K) -> tuple[str, ...]:
     # recall@5/precision@5 are always computed at 5; the rest follow top_k.
     names = (
@@ -113,6 +124,7 @@ def build_retriever(
     detector: ExactDetector,
     *,
     sparse_query_transformer=None,
+    query_transformer=None,
 ) -> BalancedRetriever:
     dense = STDense() if "dense" in mode else None
     sparse = FastembedBM25() if "sparse" in mode else None
@@ -123,6 +135,7 @@ def build_retriever(
         exact=detector,
         paths=tuple(mode.split("+")),
         sparse_query_transformer=sparse_query_transformer,
+        query_transformer=query_transformer,
     )
 
 
@@ -141,6 +154,7 @@ def run_retrieval_eval(
     *,
     lang_source: str = "golden",
     sparse_query_transformer=None,
+    query_transformer=None,
     topics: dict | None = None,
 ) -> tuple[list[dict], int]:
     from app.rag.query_analyzer import classify_query
@@ -150,6 +164,7 @@ def run_retrieval_eval(
     retriever = build_retriever(
         client, collection, mode, detector,
         sparse_query_transformer=sparse_query_transformer,
+        query_transformer=query_transformer,
     )
     scored, skipped = _select_scored(questions)
     rows: list[dict] = []
@@ -225,6 +240,28 @@ def main(argv: list[str] | None = None) -> int:
 
         synonyms = load_synonyms(Path(DEFAULT_SYNONYMS))
         sparse_query_transformer = partial(expand_query, synonyms=synonyms)
+    query_transformer = None
+    if args.ar_translate != "none":
+        from app.rag.translation import GoogleTranslateTransformer, TranslationError, translate_batch
+
+        questions_all = json.loads(Path("evaluation/questions.json").read_text(encoding="utf-8"))
+        ar_texts = collect_ar_texts(_select_scored(questions_all)[0], args.lang_source)
+        try:
+            translations = translate_batch(ar_texts, args.ar_translate)
+        except TranslationError as exc:
+            print(f"[eval] ERROR: {exc}")
+            return 1
+        cache_path = Path(args.out_dir) / f"{date.today().isoformat()}-w4-ar-translations-{args.ar_translate}.json"
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(
+            json.dumps(
+                {q: {"text": t, "src": "ar", "dest": args.ar_translate} for q, t in translations.items()},
+                ensure_ascii=False, indent=2,
+            ),
+            encoding="utf-8",
+        )
+        print(f"[eval] ar-translations: wrote {len(translations)} entries -> {cache_path}")
+        query_transformer = GoogleTranslateTransformer(translations, args.ar_translate)
     from app.rag.query_analyzer import load_topics
 
     topics = load_topics(Path(DEFAULT_TOPICS))  # classifier columns recorded in every run
@@ -232,6 +269,7 @@ def main(argv: list[str] | None = None) -> int:
         client, args.collection, args.mode, args.top_k, detector,
         lang_source=args.lang_source,
         sparse_query_transformer=sparse_query_transformer,
+        query_transformer=query_transformer,
         topics=topics,
     )
     probes = run_probe_eval(client, args.collection, detector)

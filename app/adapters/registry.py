@@ -3,11 +3,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.adapters.bukhari import BukhariAdapter
+from app.adapters.indexed_book import IndexedBookAdapter
 from app.adapters.quran import QuranAdapter
 
 ADAPTER_CLASSES = {
     "QuranAdapter": QuranAdapter,
     "BukhariAdapter": BukhariAdapter,
+    "IndexedBookAdapter": IndexedBookAdapter,
 }
 
 

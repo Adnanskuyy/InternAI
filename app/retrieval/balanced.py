@@ -5,7 +5,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchValue
 
 from app.indexing.indexer import point_id
-from app.retrieval.base import HADITH_POOL, QURAN_POOL, ROUTABLE_LANGS, RetrievalHit
+from app.retrieval.base import HADITH_POOL, KITAB_POOL, QURAN_POOL, ROUTABLE_LANGS, RetrievalHit
 from app.retrieval.dense import DenseRetriever
 from app.retrieval.exact import ExactDetector
 from app.retrieval.language import detect_language
@@ -13,6 +13,7 @@ from app.retrieval.sparse import BM25Retriever
 
 QURAN_TYPE = "quran"
 HADITH_TYPE = "hadith"
+KITAB_TYPE = "kitab"
 
 
 def _source_filter(source_type: str) -> Filter:
@@ -41,6 +42,7 @@ class BalancedRetriever:
         paths: tuple[str, ...] = ("dense",),
         quran_pool: int = QURAN_POOL,
         hadith_pool: int = HADITH_POOL,
+        kitab_pool: int = KITAB_POOL,
         query_transformer: Optional[Callable[[str, str], tuple[str, str]]] = None,
         sparse_query_transformer: Optional[Callable[[str], str]] = None,
     ):
@@ -56,7 +58,7 @@ class BalancedRetriever:
         self._sparse = sparse
         self._exact = exact
         self._paths = tuple(paths)
-        self._pools = {QURAN_TYPE: quran_pool, HADITH_TYPE: hadith_pool}
+        self._pools = {QURAN_TYPE: quran_pool, HADITH_TYPE: hadith_pool, KITAB_TYPE: kitab_pool}
         self._transformer = query_transformer
         self._sparse_transformer = sparse_query_transformer
 

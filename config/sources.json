@@ -26,8 +26,20 @@
         {
             "id": "fathul_qarib",
             "type": "kitab",
-            "adapter": "FathulQaribAdapter",
-            "enabled": false
+            "adapter": "IndexedBookAdapter",
+            "path": "kitab/Fathul_Qorib_bilingual_id_en_indexed.json",
+            "language": "id",
+            "enabled": true,
+            "expected": {"pages": 380, "content_pages": 378}
+        },
+        {
+            "id": "fiqih_empat_mazhab",
+            "type": "kitab",
+            "adapter": "IndexedBookAdapter",
+            "path": "kitab/Fiqih_Empat_Mazhab_Muhammad_bin_Abdurrahman_ad_Dimasyqi_bilingual_id_en.json",
+            "language": "id",
+            "enabled": true,
+            "expected": {"pages": 513, "content_pages": 503}
         },
         {
             "id": "fathul_muin",

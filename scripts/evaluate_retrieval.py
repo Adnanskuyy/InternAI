@@ -220,6 +220,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--expansion", choices=EXPANSIONS, default="none")
     parser.add_argument("--ar-translate", choices=AR_TRANSLATE, default="none")
     parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
+    parser.add_argument("--tag", default="w4")
     args = parser.parse_args(argv)
     if args.expansion == "sparse" and "sparse" not in args.mode:
         parser.error("--expansion sparse requires --mode to include sparse")
@@ -251,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         except TranslationError as exc:
             print(f"[eval] ERROR: {exc}")
             return 1
-        cache_path = Path(args.out_dir) / f"{date.today().isoformat()}-w4-ar-translations-{args.ar_translate}.json"
+        cache_path = Path(args.out_dir) / f"{date.today().isoformat()}-{args.tag}-ar-translations-{args.ar_translate}.json"
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         cache_path.write_text(
             json.dumps(
@@ -279,12 +280,12 @@ def main(argv: list[str] | None = None) -> int:
     names = metric_names(args.top_k)
 
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w4-{slug}-summary.csv",
+        Path(args.out_dir) / f"{tag}-{args.tag}-{slug}-summary.csv",
         ["language", "questions", *names],
         [{"language": lang, **vals} for lang, vals in agg.items()],
     )
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w4-{slug}-per-question.csv",
+        Path(args.out_dir) / f"{tag}-{args.tag}-{slug}-per-question.csv",
         ["id", "language", "detected_lang", "intent", "topic", "retrieved", "expected", *names],
         [
             {"id": r["id"], "language": r["language"], "detected_lang": r["detected_lang"],
@@ -295,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
         ],
     )
     _write_csv(
-        Path(args.out_dir) / f"{tag}-w4-{slug}-exact-ref.csv",
+        Path(args.out_dir) / f"{tag}-{args.tag}-{slug}-exact-ref.csv",
         ["id", "query", "expected_source_id", "detected", "validated"],
         [{k: p[k] for k in ("id", "query", "expected_source_id", "detected", "validated")}
          for p in probes],

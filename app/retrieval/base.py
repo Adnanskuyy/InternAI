@@ -5,6 +5,7 @@ from app.indexing.indexer import LANGS
 
 QURAN_POOL = 15
 HADITH_POOL = 20
+KITAB_POOL = 15
 ROUTABLE_LANGS = LANGS
 
 HitOrigin = Literal["exact", "dense", "sparse"]

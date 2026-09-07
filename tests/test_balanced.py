@@ -7,7 +7,7 @@ from qdrant_client import QdrantClient
 from app.adapters.registry import load_registry
 from app.indexing.indexer import index_documents
 from app.indexing.normalizer import normalize_sources
-from app.retrieval.base import HADITH_POOL, QURAN_POOL, RetrievalHit
+from app.retrieval.base import HADITH_POOL, KITAB_POOL, QURAN_POOL, RetrievalHit
 from app.retrieval.balanced import BalancedRetriever
 from app.retrieval.exact import ExactDetector, build_bukhari_primary, build_surah_aliases
 from tests.stubs import StubDense, StubSparse
@@ -66,7 +66,7 @@ def test_pools_use_section20_limits(env):
     ret = BalancedRetriever(client, "w3col", dense=fake, paths=("dense",))
     ret.search("niat", lang="id")
     limits = {c["stype"]: c["limit"] for c in fake.calls}
-    assert limits == {"quran": QURAN_POOL, "hadith": HADITH_POOL}
+    assert limits == {"quran": QURAN_POOL, "hadith": HADITH_POOL, "kitab": KITAB_POOL}
     assert all(c["lang"] == "id" for c in fake.calls)
 
 

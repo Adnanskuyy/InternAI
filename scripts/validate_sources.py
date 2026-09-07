@@ -7,6 +7,7 @@ from app.adapters.registry import load_registry
 
 DEFAULT_QURAN_GATES = {"surahs": 114, "ayat": 6236}
 DEFAULT_BUKHARI_GATES = {"files": 97, "records": 7277}
+DEFAULT_KITAB_GATES = {"pages": None, "content_pages": None}
 MAX_PRINTED_ERRORS = 10
 
 
@@ -24,6 +25,13 @@ def run_audit(root: Path, config_path: Path) -> bool:
             gates = {**DEFAULT_BUKHARI_GATES, **expected}
             kwargs = {"expected_files": gates["files"], "expected_records": gates["records"]}
             extra = f" files={len(list(resolved.path.glob('bukhari_*.json'))) if resolved.path.is_dir() else 0}"
+        elif name == "IndexedBookAdapter":
+            gates = {**DEFAULT_KITAB_GATES, **expected}
+            kwargs = {
+                "expected_pages": gates["pages"],
+                "expected_content_pages": gates["content_pages"],
+            }
+            extra = ""
         else:
             kwargs, extra = {}, ""
 

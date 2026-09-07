@@ -1,0 +1,54 @@
+{
+    "schema": {"name": "indexed_bilingual_book", "version": "1.0.0"},
+    "document": {"id": "kitab-fixture", "title": "Kitab Fixture"},
+    "pages": [
+        {
+            "id": "page-pdf-0001",
+            "pdf_page": 1,
+            "printed_page": 1,
+            "page_type": "content",
+            "category_id": "ritual_purification",
+            "section_id": "sec-001",
+            "section_title": "Thaharah",
+            "section_title_en": "Purification",
+            "text": "Najis adalah sesuatu yang harus dibersihkan.",
+            "text_en": "Najis is something that must be cleaned."
+        },
+        {
+            "id": "page-pdf-0002",
+            "pdf_page": 2,
+            "printed_page": 2,
+            "page_type": "content",
+            "category_id": "hajj",
+            "section_id": "sec-002",
+            "section_title": "Haji",
+            "section_title_en": "Hajj",
+            "text": "Rukun haji ada enam.",
+            "text_en": "The pillars of hajj are six."
+        },
+        {
+            "id": "page-pdf-0003",
+            "pdf_page": 3,
+            "printed_page": 3,
+            "page_type": "content",
+            "category_id": "zakat",
+            "section_id": "sec-003",
+            "section_title": "Zakat",
+            "section_title_en": "Zakat",
+            "text": "",
+            "text_en": "Zakat fitrah is one sa of food."
+        },
+        {
+            "id": "page-pdf-0004",
+            "pdf_page": 4,
+            "printed_page": null,
+            "page_type": "blank",
+            "category_id": null,
+            "section_id": null,
+            "section_title": null,
+            "section_title_en": null,
+            "text": "",
+            "text_en": ""
+        }
+    ]
+}

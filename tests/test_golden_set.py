@@ -3,10 +3,15 @@ import re
 from pathlib import Path
 
 from app.adapters.bukhari import BukhariAdapter
+from app.adapters.indexed_book import IndexedBookAdapter
 from app.adapters.quran import QuranAdapter
 
 QUESTIONS = json.loads(Path("evaluation/questions.json").read_text(encoding="utf-8"))
 ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]")
+KITAB_FILES = [
+    "source_truth/kitab/Fathul_Qorib_bilingual_id_en_indexed.json",
+    "source_truth/kitab/Fiqih_Empat_Mazhab_Muhammad_bin_Abdurrahman_ad_Dimasyqi_bilingual_id_en.json",
+]
 
 
 def test_all_questions_have_required_fields():
@@ -44,6 +49,10 @@ def test_golden_set_ids_exist_in_corpus():
     corpus_ids.update(
         d.source_id for d in BukhariAdapter().iter_documents(Path("source_truth/hadist/bukhari"))
     )
+    for kitab_file in KITAB_FILES:
+        corpus_ids.update(
+            d.source_id for d in IndexedBookAdapter().iter_documents(Path(kitab_file))
+        )
     for q in QUESTIONS:
         refs = set(q["expected"]) | set(q["grades"])
         missing = refs - corpus_ids

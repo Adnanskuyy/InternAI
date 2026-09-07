@@ -1,15 +1,19 @@
 from qdrant_client import QdrantClient
 from qdrant_client.models import Filter
 
+from app.indexing.arabic_normalizer import full
 from app.indexing.embedding import SparseEncoder
 from app.retrieval.base import ROUTABLE_LANGS, RetrievalHit
 
 
 class BM25Retriever:
-    def __init__(self, client: QdrantClient, collection: str, sparse: SparseEncoder):
+    def __init__(self, client: QdrantClient, collection: str, sparse: SparseEncoder, *, norm_ar: str = "off"):
+        if norm_ar not in ("off", "full"):
+            raise ValueError(f"norm_ar must be one of ('off', 'full'), got {norm_ar!r}")
         self._client = client
         self._collection = collection
         self._sparse = sparse
+        self._norm_ar = norm_ar
 
     def search(
         self,
@@ -21,6 +25,8 @@ class BM25Retriever:
     ) -> list[RetrievalHit]:
         if lang not in ROUTABLE_LANGS:
             raise ValueError(f"lang must be one of {ROUTABLE_LANGS}, got {lang!r}")
+        if self._norm_ar == "full" and lang == "ar":
+            query = full(query)
         response = self._client.query_points(
             collection_name=self._collection,
             using=f"sparse_{lang}",

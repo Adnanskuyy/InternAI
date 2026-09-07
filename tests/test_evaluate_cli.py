@@ -94,6 +94,15 @@ def test_compose_slug_combinations():
     assert compose_slug("dense", "detected", "sparse", "en") == "dense-detected-expanded-ar-en"
 
 
+def test_compose_slug_norm_suffix():
+    from scripts.evaluate_retrieval import compose_slug
+    assert compose_slug("dense", "golden", "none", "none", "off") == "dense"
+    assert compose_slug("dense", "golden", "none", "none", "light") == "dense-normlight"
+    assert compose_slug("sparse", "golden", "none", "none", "full") == "sparse-normfull"
+    assert compose_slug("dense+sparse", "detected", "sparse", "en", "light") == \
+        "dense-sparse-detected-expanded-ar-en-normlight"
+
+
 def test_routing_lang_modes():
     from scripts.evaluate_retrieval import routing_lang
     assert routing_lang("What are the five pillars of Islam?", "en", "golden") == "en"

@@ -34,13 +34,14 @@ def build_index(
     recreate: bool = True,
     dense: DenseEncoder | None = None,
     sparse: SparseEncoder | None = None,
+    normalize_ar: bool = False,
 ) -> IndexStats:
     root = Path(root)
     config_path = Path(config_path)
     if not run_audit(root, config_path):
         raise BuildError(f"source validation failed for {config_path}; build aborted")
     resolved = load_registry(config_path, root)
-    docs: list[IndexedDocument] = list(normalize_sources(resolved))
+    docs: list[IndexedDocument] = list(normalize_sources(resolved, normalize_ar=normalize_ar))
     expected_counts = {
         f"search_{lang}": sum(1 for doc in docs if getattr(doc, f"search_{lang}"))
         for lang in LANGS
@@ -85,6 +86,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default=DEFAULT_CONFIG)
     parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE)
     parser.add_argument("--no-recreate", action="store_true")
+    parser.add_argument(
+        "--normalize-ar", action="store_true",
+        help="apply light Arabic normalization to search_ar at index time (W4.2)",
+    )
     args = parser.parse_args(argv)
 
     if not run_audit(Path(args.source_root), Path(args.config)):
@@ -101,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         stats = build_index(
             client, args.collection, Path(args.source_root), Path(args.config),
             batch_size=args.batch_size, recreate=not args.no_recreate,
+            normalize_ar=args.normalize_ar,
         )
     except BuildError as exc:
         print(f"[build] ERROR: {exc}")

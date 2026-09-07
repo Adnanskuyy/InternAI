@@ -3,6 +3,7 @@ from typing import Iterable, Iterator, Literal, Optional
 from pydantic import BaseModel
 
 from app.adapters.registry import ResolvedSource
+from app.indexing.arabic_normalizer import light
 from app.models.document import NormalizedDocument
 
 
@@ -40,17 +41,20 @@ def compose_search_text(doc: NormalizedDocument) -> str:
     return "\n".join(lines)
 
 
-def _indexed(doc: NormalizedDocument, source_key: str) -> IndexedDocument:
+def _indexed(doc: NormalizedDocument, source_key: str, normalize_ar: bool = False) -> IndexedDocument:
     return IndexedDocument(
         source_id=doc.source_id, source_type=doc.source_type, source_name=doc.source_name,
         reference=doc.reference, arabic=doc.arabic, indonesian=doc.indonesian, english=doc.english,
         search_text=compose_search_text(doc),
-        search_ar=doc.arabic, search_id=doc.indonesian or "", search_en=doc.english or "",
+        search_ar=light(doc.arabic) if normalize_ar else doc.arabic,
+        search_id=doc.indonesian or "", search_en=doc.english or "",
         sources=[source_key], raw_locator=doc.raw_locator, metadata=dict(doc.metadata),
     )
 
 
-def _merge_quran(by_id: dict[str, list[tuple[str, NormalizedDocument]]]) -> Iterator[IndexedDocument]:
+def _merge_quran(
+    by_id: dict[str, list[tuple[str, NormalizedDocument]]], normalize_ar: bool = False
+) -> Iterator[IndexedDocument]:
     for entries in by_id.values():
         base_key, base = entries[0]
         sources = {base_key}
@@ -71,17 +75,20 @@ def _merge_quran(by_id: dict[str, list[tuple[str, NormalizedDocument]]]) -> Iter
             reference=base.reference, arabic=base.arabic,
             indonesian=base.indonesian, english=base.english,
             search_text=compose_search_text(base),
-            search_ar=base.arabic, search_id=base.indonesian or "", search_en=base.english or "",
+            search_ar=light(base.arabic) if normalize_ar else base.arabic,
+            search_id=base.indonesian or "", search_en=base.english or "",
             sources=sorted(sources), raw_locator=raw_locators, metadata=metadata,
         )
 
 
-def normalize_sources(resolved: Iterable[ResolvedSource]) -> Iterator[IndexedDocument]:
+def normalize_sources(
+    resolved: Iterable[ResolvedSource], normalize_ar: bool = False
+) -> Iterator[IndexedDocument]:
     quran_by_id: dict[str, list[tuple[str, NormalizedDocument]]] = {}
     for source in resolved:
         for doc in source.adapter.iter_documents(source.path):
             if doc.source_type == "quran":
                 quran_by_id.setdefault(doc.source_id, []).append((source.source_id, doc))
             else:
-                yield _indexed(doc, source.source_id)
-    yield from _merge_quran(quran_by_id)
+                yield _indexed(doc, source.source_id, normalize_ar)
+    yield from _merge_quran(quran_by_id, normalize_ar)

@@ -44,6 +44,34 @@ class STDense:
         return self._encode([self.QUERY_PREFIX + t for t in texts])
 
 
+BGE_DENSE_MODEL = "BAAI/bge-m3"
+
+
+class BGE3Dense:
+    model_name = BGE_DENSE_MODEL
+    dim = 1024
+    # bge-m3 (FlagEmbedding BGE-M3) uses NO input prefixes, unlike e5.
+
+    def __init__(self, model_name: str = BGE_DENSE_MODEL):
+        self.model_name = model_name
+        self._model = None
+
+    def _encode(self, texts: list[str]) -> list[list[float]]:
+        if self._model is None:
+            from sentence_transformers import SentenceTransformer
+            self._model = SentenceTransformer(self.model_name)
+        encoded = self._model.encode(
+            texts, normalize_embeddings=True, show_progress_bar=False,
+        )
+        return [list(map(float, vec)) for vec in encoded]
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return self._encode(list(texts))
+
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        return self._encode(list(texts))
+
+
 class FastembedBM25:
     model_name = SPARSE_MODEL
 

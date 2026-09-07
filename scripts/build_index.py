@@ -9,7 +9,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ApiException
 
 from app.adapters.registry import load_registry
-from app.indexing.embedding import DenseEncoder, FastembedBM25, STDense, SparseEncoder
+from app.indexing.embedding import BGE3Dense, DenseEncoder, FastembedBM25, STDense, SparseEncoder
 from app.indexing.indexer import LANGS, IndexStats, index_documents, validate_index
 from app.indexing.normalizer import IndexedDocument, normalize_sources
 from scripts.validate_sources import run_audit
@@ -90,6 +90,10 @@ def main(argv: list[str] | None = None) -> int:
         "--normalize-ar", action="store_true",
         help="apply light Arabic normalization to search_ar at index time (W4.2)",
     )
+    parser.add_argument(
+        "--dense-model", choices=("e5-base", "bge-m3"), default="e5-base",
+        help="dense encoder: e5-base (768-dim, prefixed) or bge-m3 (1024-dim, no prefixes)",
+    )
     args = parser.parse_args(argv)
 
     if not run_audit(Path(args.source_root), Path(args.config)):
@@ -103,9 +107,11 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
+        dense = STDense() if args.dense_model == "e5-base" else BGE3Dense()
         stats = build_index(
             client, args.collection, Path(args.source_root), Path(args.config),
             batch_size=args.batch_size, recreate=not args.no_recreate,
+            dense=dense,
             normalize_ar=args.normalize_ar,
         )
     except BuildError as exc:

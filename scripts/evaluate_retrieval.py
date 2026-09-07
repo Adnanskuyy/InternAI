@@ -12,7 +12,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http.exceptions import ApiException
 
 from app.adapters.registry import load_registry
-from app.indexing.embedding import FastembedBM25, STDense
+from app.indexing.embedding import BGE3Dense, FastembedBM25, STDense
 from app.retrieval.balanced import BalancedRetriever
 from app.retrieval.dense import DenseRetriever
 from app.retrieval.exact import ExactDetector, build_bukhari_primary, build_surah_aliases
@@ -40,7 +40,7 @@ DEFAULT_TOPICS = "config/topics.json"
 DEFAULT_SYNONYMS = "config/synonyms.json"
 
 
-def compose_slug(mode: str, lang_source: str, expansion: str, ar_translate: str, norm_ar: str = "off") -> str:
+def compose_slug(mode: str, lang_source: str, expansion: str, ar_translate: str, norm_ar: str = "off", dense_model: str = "e5-base") -> str:
     parts = [mode.replace("+", "-")]
     if lang_source == "detected":
         parts.append("detected")
@@ -52,6 +52,8 @@ def compose_slug(mode: str, lang_source: str, expansion: str, ar_translate: str,
         parts.append("normlight")
     elif norm_ar == "full":
         parts.append("normfull")
+    if dense_model == "bge-m3":
+        parts.append("bge3")
     return "-".join(parts)
 
 
@@ -130,8 +132,9 @@ def build_retriever(
     sparse_query_transformer=None,
     query_transformer=None,
     norm_ar: str = "off",
+    dense_model: str = "e5-base",
 ) -> BalancedRetriever:
-    dense = STDense() if "dense" in mode else None
+    dense = (STDense() if dense_model == "e5-base" else BGE3Dense()) if "dense" in mode else None
     sparse = FastembedBM25() if "sparse" in mode else None
     # Tier translation: --norm-ar picks ONE tier per run — light normalizes the
     # dense retriever only, full normalizes the BM25 sparse retriever only.
@@ -166,6 +169,7 @@ def run_retrieval_eval(
     query_transformer=None,
     topics: dict | None = None,
     norm_ar: str = "off",
+    dense_model: str = "e5-base",
 ) -> tuple[list[dict], int]:
     from app.rag.query_analyzer import classify_query
     from app.retrieval.language import detect_language
@@ -176,6 +180,7 @@ def run_retrieval_eval(
         sparse_query_transformer=sparse_query_transformer,
         query_transformer=query_transformer,
         norm_ar=norm_ar,
+        dense_model=dense_model,
     )
     scored, skipped = _select_scored(questions)
     rows: list[dict] = []
@@ -236,6 +241,11 @@ def main(argv: list[str] | None = None) -> int:
              "retriever only; full applies the full tier to the BM25 sparse retriever only "
              "(matrix rows pick one tier per run).",
     )
+    parser.add_argument(
+        "--dense-model", choices=("e5-base", "bge-m3"), default="e5-base",
+        help="dense encoder for the dense path: e5-base (768-dim, prefixed) "
+             "or bge-m3 (1024-dim, no prefixes)",
+    )
     parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
     parser.add_argument("--tag", default="w4")
     args = parser.parse_args(argv)
@@ -290,11 +300,12 @@ def main(argv: list[str] | None = None) -> int:
         query_transformer=query_transformer,
         topics=topics,
         norm_ar=args.norm_ar,
+        dense_model=args.dense_model,
     )
     probes = run_probe_eval(client, args.collection, detector)
     agg = aggregate_by_language(rows, top_k=args.top_k)
     tag = date.today().isoformat()
-    slug = compose_slug(args.mode, args.lang_source, args.expansion, args.ar_translate, args.norm_ar)
+    slug = compose_slug(args.mode, args.lang_source, args.expansion, args.ar_translate, args.norm_ar, args.dense_model)
     names = metric_names(args.top_k)
 
     _write_csv(

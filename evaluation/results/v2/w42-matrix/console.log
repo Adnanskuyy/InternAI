@@ -1,0 +1,164 @@
+=== islamic-sources-w42-base-e5-noff mode=dense norm=off model=e5-base ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 199/199 [00:00<00:00, 3013.91it/s]
+[eval] mode=dense collection=islamic-sources-w42-base-e5-noff questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.000 ndcg@10=0.016 mrr@10=0.000 questions=10
+[eval] en: recall@10=0.255 ndcg@10=0.263 mrr@10=0.306 questions=7
+[eval] id: recall@10=0.371 ndcg@10=0.247 mrr@10=0.278 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-base-e5-noff mode=dense+sparse norm=off model=e5-base ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 199/199 [00:00<00:00, 7643.75it/s]
+[eval] mode=dense+sparse collection=islamic-sources-w42-base-e5-noff questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.000 ndcg@10=0.016 mrr@10=0.000 questions=10
+[eval] en: recall@10=0.184 ndcg@10=0.232 mrr@10=0.286 questions=7
+[eval] id: recall@10=0.333 ndcg@10=0.245 mrr@10=0.266 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-base-e5-noff mode=sparse norm=off model=e5-base ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+[eval] mode=sparse collection=islamic-sources-w42-base-e5-noff questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.000 ndcg@10=0.000 mrr@10=0.000 questions=10
+[eval] en: recall@10=0.041 ndcg@10=0.030 mrr@10=0.036 questions=7
+[eval] id: recall@10=0.130 ndcg@10=0.173 mrr@10=0.202 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-base-e5-noff mode=dense norm=off model=e5-base ar=True ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] ar-translations: wrote 10 entries -> evaluation\results\v2\w42-matrix\2026-09-09-w42-ar-translations-en.json
+
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 199/199 [00:00<00:00, 9227.52it/s]
+[eval] mode=dense collection=islamic-sources-w42-base-e5-noff questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.193 ndcg@10=0.128 mrr@10=0.183 questions=10
+[eval] en: recall@10=0.255 ndcg@10=0.263 mrr@10=0.306 questions=7
+[eval] id: recall@10=0.371 ndcg@10=0.247 mrr@10=0.278 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-base-e5-nlight mode=dense norm=light model=e5-base ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 199/199 [00:00<00:00, 10966.15it/s]
+[eval] mode=dense collection=islamic-sources-w42-base-e5-nlight questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.050 ndcg@10=0.029 mrr@10=0.020 questions=10
+[eval] en: recall@10=0.255 ndcg@10=0.263 mrr@10=0.306 questions=7
+[eval] id: recall@10=0.371 ndcg@10=0.247 mrr@10=0.278 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-base-e5-nlight mode=dense+sparse norm=light model=e5-base ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 199/199 [00:00<00:00, 8731.73it/s]
+[eval] mode=dense+sparse collection=islamic-sources-w42-base-e5-nlight questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.050 ndcg@10=0.028 mrr@10=0.011 questions=10
+[eval] en: recall@10=0.184 ndcg@10=0.232 mrr@10=0.286 questions=7
+[eval] id: recall@10=0.333 ndcg@10=0.245 mrr@10=0.266 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-base-e5-nlight mode=sparse norm=light model=e5-base ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+[eval] mode=sparse collection=islamic-sources-w42-base-e5-nlight questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.000 ndcg@10=0.022 mrr@10=0.000 questions=10
+[eval] en: recall@10=0.041 ndcg@10=0.030 mrr@10=0.036 questions=7
+[eval] id: recall@10=0.130 ndcg@10=0.173 mrr@10=0.202 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-base-e5-nlight mode=dense norm=light model=e5-base ar=True ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] ar-translations: wrote 10 entries -> evaluation\results\v2\w42-matrix\2026-09-09-w42-ar-translations-en.json
+
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 199/199 [00:00<00:00, 11221.65it/s]
+[eval] mode=dense collection=islamic-sources-w42-base-e5-nlight questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.193 ndcg@10=0.128 mrr@10=0.183 questions=10
+[eval] en: recall@10=0.255 ndcg@10=0.263 mrr@10=0.306 questions=7
+[eval] id: recall@10=0.371 ndcg@10=0.247 mrr@10=0.278 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-bge-noff mode=dense norm=off model=bge-m3 ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 391/391 [00:00<00:00, 34625.61it/s]
+[eval] mode=dense collection=islamic-sources-w42-bge-noff questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.100 ndcg@10=0.056 mrr@10=0.025 questions=10
+[eval] en: recall@10=0.163 ndcg@10=0.141 mrr@10=0.100 questions=7
+[eval] id: recall@10=0.333 ndcg@10=0.247 mrr@10=0.302 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-bge-noff mode=dense+sparse norm=off model=bge-m3 ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 391/391 [00:00<00:00, 28959.44it/s]
+[eval] mode=dense+sparse collection=islamic-sources-w42-bge-noff questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.100 ndcg@10=0.049 mrr@10=0.017 questions=10
+[eval] en: recall@10=0.184 ndcg@10=0.140 mrr@10=0.089 questions=7
+[eval] id: recall@10=0.333 ndcg@10=0.251 mrr@10=0.283 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-bge-noff mode=sparse norm=off model=bge-m3 ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+[eval] mode=sparse collection=islamic-sources-w42-bge-noff questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.000 ndcg@10=0.000 mrr@10=0.000 questions=10
+[eval] en: recall@10=0.041 ndcg@10=0.030 mrr@10=0.036 questions=7
+[eval] id: recall@10=0.130 ndcg@10=0.173 mrr@10=0.202 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-bge-noff mode=dense norm=off model=bge-m3 ar=True ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] ar-translations: wrote 10 entries -> evaluation\results\v2\w42-matrix\2026-09-09-w42-ar-translations-en.json
+
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 391/391 [00:00<00:00, 37810.92it/s]
+[eval] mode=dense collection=islamic-sources-w42-bge-noff questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.173 ndcg@10=0.151 mrr@10=0.164 questions=10
+[eval] en: recall@10=0.163 ndcg@10=0.141 mrr@10=0.100 questions=7
+[eval] id: recall@10=0.333 ndcg@10=0.247 mrr@10=0.302 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-bge-nlight mode=dense norm=light model=bge-m3 ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 391/391 [00:00<00:00, 46158.71it/s]
+[eval] mode=dense collection=islamic-sources-w42-bge-nlight questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.183 ndcg@10=0.148 mrr@10=0.175 questions=10
+[eval] en: recall@10=0.163 ndcg@10=0.141 mrr@10=0.100 questions=7
+[eval] id: recall@10=0.333 ndcg@10=0.247 mrr@10=0.302 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-bge-nlight mode=dense+sparse norm=light model=bge-m3 ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 391/391 [00:00<00:00, 37157.26it/s]
+[eval] mode=dense+sparse collection=islamic-sources-w42-bge-nlight questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.183 ndcg@10=0.141 mrr@10=0.148 questions=10
+[eval] en: recall@10=0.184 ndcg@10=0.140 mrr@10=0.089 questions=7
+[eval] id: recall@10=0.333 ndcg@10=0.251 mrr@10=0.283 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-bge-nlight mode=sparse norm=light model=bge-m3 ar=False ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+[eval] mode=sparse collection=islamic-sources-w42-bge-nlight questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.000 ndcg@10=0.025 mrr@10=0.000 questions=10
+[eval] en: recall@10=0.041 ndcg@10=0.030 mrr@10=0.036 questions=7
+[eval] id: recall@10=0.130 ndcg@10=0.173 mrr@10=0.202 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000
+=== islamic-sources-w42-bge-nlight mode=dense norm=light model=bge-m3 ar=True ===
+surah aliases dropped (ambiguous, never guessed): ['bukit', 'hari-kiamat', 'terbelah']
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+[eval] ar-translations: wrote 10 entries -> evaluation\results\v2\w42-matrix\2026-09-09-w42-ar-translations-en.json
+
+Loading weights:   0%|          | 0/391 [00:00<?, ?it/s]
+Loading weights: 100%|##########| 391/391 [00:00<00:00, 15778.83it/s]
+[eval] mode=dense collection=islamic-sources-w42-bge-nlight questions=38 skipped_no_answer=3 (refusal/out-of-scope -> W7)
+[eval] ar: recall@10=0.173 ndcg@10=0.151 mrr@10=0.164 questions=10
+[eval] en: recall@10=0.163 ndcg@10=0.141 mrr@10=0.100 questions=7
+[eval] id: recall@10=0.333 ndcg@10=0.247 mrr@10=0.302 questions=21
+[eval] exact-ref detection-only (positive probes)=1.000 validated (all probes)=1.000

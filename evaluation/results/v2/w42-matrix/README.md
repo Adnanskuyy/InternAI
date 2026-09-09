@@ -12,7 +12,7 @@ Runs: 2026-09-07 · Corpus: v3 (quran 6,236 + bukhari 7,277 + kitab 890 = 14,403
 Each collection is evaluated with 4 flag sets (Week-4 standard, comparable to w4/w5 CSVs):
 `--mode dense`, `--mode dense+sparse`, `--mode sparse`, and `--mode dense --ar-translate en`.
 
-16 runs total → 12 CSV triplets (`{date}-w42-{slug}-{summary,per-question,exact-ref}.csv`).
+16 runs total → 16 CSV triplets / 48 CSVs (`{date}-w42-{slug}-{summary,per-question,exact-ref}.csv`).
 `console.log` holds the captured stdout of every eval run. Reproduction runner: `docs/superpowers/plans/tasks/w42-matrix.ps1`.
 
 bge-m3 builds require `HF_HUB_OFFLINE=1` (SentenceTransformer hub quirk) and `--batch-size 8` (6 GB GPU VRAM limit).

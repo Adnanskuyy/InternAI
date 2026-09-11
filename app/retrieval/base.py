@@ -8,7 +8,7 @@ HADITH_POOL = 20
 KITAB_POOL = 15
 ROUTABLE_LANGS = LANGS
 
-HitOrigin = Literal["exact", "dense", "sparse"]
+HitOrigin = Literal["exact", "dense", "sparse", "fetch"]
 
 
 @dataclass

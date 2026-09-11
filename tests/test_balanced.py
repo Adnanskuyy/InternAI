@@ -228,3 +228,20 @@ def test_sparse_transformer_receives_post_transformer_text(env):
     )
     ret.search("wudhu", lang="ar")
     assert received == ["translated text"]  # expansion applies to post-translation text
+
+
+def test_fetch_by_source_id_returns_fetch_origin_hit(env):
+    client, _ = env
+    ret = BalancedRetriever(client, "w3col", dense=FakePoolRetriever({}), paths=("dense",))
+    hit = ret.fetch_by_source_id("quran:2:183")
+    assert hit is not None
+    assert hit.source_id == "quran:2:183"
+    assert hit.origin == "fetch"
+    assert hit.score == 1.0 and hit.rank == 0
+    assert hit.payload["source_id"] == "quran:2:183"
+
+
+def test_fetch_by_source_id_missing_returns_none(env):
+    client, _ = env
+    ret = BalancedRetriever(client, "w3col", dense=FakePoolRetriever({}), paths=("dense",))
+    assert ret.fetch_by_source_id("quran:114:999") is None

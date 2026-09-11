@@ -62,6 +62,20 @@ class BalancedRetriever:
         self._transformer = query_transformer
         self._sparse_transformer = sparse_query_transformer
 
+    def fetch_by_source_id(self, source_id: str) -> Optional[RetrievalHit]:
+        records = self._client.retrieve(
+            self._collection, ids=[point_id(source_id)], with_payload=True
+        )
+        if not records:
+            return None
+        return RetrievalHit(
+            source_id=source_id,
+            score=1.0,
+            rank=0,
+            origin="fetch",
+            payload=dict(records[0].payload or {}),
+        )
+
     def search(
         self,
         query: str,
@@ -76,17 +90,16 @@ class BalancedRetriever:
         exact_hits: dict[str, RetrievalHit] = {}
         if self._exact is not None:
             for match in self._exact.detect(query):
-                records = self._client.retrieve(
-                    self._collection, ids=[point_id(match.source_id)], with_payload=True
+                hit = self.fetch_by_source_id(match.source_id)
+                if hit is None:
+                    continue
+                exact_hits.setdefault(
+                    match.source_id,
+                    RetrievalHit(
+                        source_id=hit.source_id, score=1.0, rank=0,
+                        origin="exact", payload=hit.payload,
+                    ),
                 )
-                for record in records:
-                    exact_hits.setdefault(
-                        match.source_id,
-                        RetrievalHit(
-                            source_id=match.source_id, score=1.0, rank=0,
-                            origin="exact", payload=dict(record.payload),
-                        ),
-                    )
         hits = list(exact_hits.values())
 
         text = query

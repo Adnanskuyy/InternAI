@@ -100,9 +100,11 @@ IDs and user-authored text only.
        EN: `what if`, `and if`, `how about`, `what about`, `if `, `then `.
        AR: `ماذا لو`, `وإذا`, `إذا`, `ثم`, `طيب`. →
        `resolution_kind="anaphoric"`, `is_follow_up=True`.
-    4. **Ellipsis** — ≤ 4 word tokens, no question word
+    4. **Ellipsis** — ≤ 4 word tokens, contains a question word
        (`apa|bagaimana|berapa|siapa|mengapa|kenapa|what|how|why|which|ما|ماذا|كيف|لماذا`),
-       and `classification.topic is None` → `anaphoric`.
+       and `classification.topic is None` → `anaphoric`. Short topic-less question
+       fragments such as "Dan berapa lama?" are follow-ups; short topic-less
+       non-questions such as "Ceritakan sejarah nabi" stay standalone.
     5. **Standalone / context switch** — `classification.topic` set and different from
        `state.active_topic` → `context_switch`; otherwise → `standalone`. Both
        `is_follow_up=False`.

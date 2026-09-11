@@ -693,7 +693,7 @@ _ANAPHORIC_ID = (
     "bagaimana kalau",
     "bagaimana jika",
     "kalau begitu",
-    "bisakah dengan",
+    "bagaimana dengan",
     "dan jika",
     "kalau",
     "jika",
@@ -776,7 +776,7 @@ def _is_ellipsis(question: str, classification: QueryAnalysis) -> bool:
         return False
     if len(question.split()) > 4:
         return False
-    return not _has_question_word(question)
+    return _has_question_word(question)
 
 
 def _filter_ids(evidence_ids: list[str], reference_type: str | None) -> tuple[str, ...]:

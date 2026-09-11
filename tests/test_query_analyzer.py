@@ -66,3 +66,45 @@ def test_load_topics_rejects_bad_schema(tmp_path):
     bad2.write_text(json.dumps({"salat": {"keywords": ["salat"], "sources": ["bible"]}}), encoding="utf-8")
     with pytest.raises(ValueError):
         load_topics(bad2)
+
+
+def test_subtopic_hit_populates_subtopic_and_issue():
+    analysis = classify_query("Bagaimana hukum air sedikit terkena najis?", TOPICS)
+    assert analysis.topic == "thaharah"
+    assert (analysis.subtopic, analysis.issue) == ("water_impurity", "water_impurity")
+    assert classify_query("Bagaimana tata cara berwudhu yang benar?", TOPICS).subtopic == "wudhu"
+    assert classify_query("Apa itu tauhid dan apa dalilnya?", TOPICS).subtopic == "tawhid"
+    assert classify_query("كيف يفرح الله بتوبة عبده؟", TOPICS).subtopic == "repentance"
+    assert classify_query("Bagaimana adab berbakti kepada kedua orang tua?", TOPICS).subtopic == "parents"
+
+
+def test_subtopic_absent_returns_none():
+    analysis = classify_query("Bagaimana hukum shalat ketika musafir?", TOPICS)
+    assert analysis.topic == "salat"
+    assert analysis.subtopic is None and analysis.issue is None
+
+
+def test_subtopic_first_match_order():
+    topics = {"t": {"keywords": ["k"], "sources": ["quran"], "subtopics": {"a": ["x"], "b": ["y"]}}}
+    assert classify_query("k x y", topics).subtopic == "a"
+
+
+def test_bertaubat_hits_akhlak():
+    assert classify_query("Bagaimana cara bertaubat dari dosa?", TOPICS).topic == "akhlak"
+
+
+def test_load_topics_rejects_bad_subtopics(tmp_path):
+    bad = tmp_path / "t1.json"
+    bad.write_text(
+        json.dumps({"salat": {"keywords": ["salat"], "sources": ["quran"], "subtopics": {}}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        load_topics(bad)
+    bad2 = tmp_path / "t2.json"
+    bad2.write_text(
+        json.dumps({"salat": {"keywords": ["salat"], "sources": ["quran"], "subtopics": {"x": []}}}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        load_topics(bad2)

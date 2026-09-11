@@ -53,6 +53,8 @@ Runs (identical metric totals):
 | Retrieval Recall@10 after resolution | 7/29 = 0.241 | 7/29 = 0.241 | 0.345 |
 | Citation correctness per turn | 301/301 = 1.000 | 301/301 = 1.000 | 319/319 = 1.000 |
 
+Measurement context: v1's recall 0.345 came from a hybrid BM25+RRF run on the 13,513-point corpus, while this week's default is dense e5-base on the 14,403-point `islamic-sources-v3-kitab` corpus — the two numbers are not directly comparable.
+
 ### 4.1 Per-language
 
 | Language | follow-up | standalone | context switch | evidence ref | recall@10 |
@@ -75,7 +77,7 @@ Runs (identical metric totals):
 
 **5.1 Deterministic context mechanics are at ceiling.** Follow-up detection, standalone correctness, and context-switch accuracy are 35/35, 11/11, 6/6 on all languages. The resolver rules and rewriter templates are language-aware and need no model.
 
-**5.2 The evidence-reference metric is now meaningful.** v1's 0/6 was a measurement flaw (golden ideal IDs vs the previous turn's actual `last_evidence_ids`). With the mechanical semantics, resolution scores 6/6: each reference turn re-fetched exactly the previous turn's actual ids filtered by type, with zero searches and `last_evidence_ids` unchanged. Citation correctness 301/301 confirms every emitted id re-fetches with a matching payload.
+**5.2 The evidence-reference metric is mechanically correct.** v1's 0/6 was a measurement flaw (golden ideal IDs vs the previous turn's actual `last_evidence_ids`). With the mechanical semantics, resolution scores 6/6: each reference turn re-fetched exactly the previous turn's actual ids filtered by type, with zero searches and `last_evidence_ids` unchanged. Citation correctness 301/301 confirms every emitted id re-fetches with a matching payload. This 1.0 does not imply all six turns carried evidence — see 5.7.
 
 **5.3 Context resolution adds no retrieval regression.** On anaphoric turns the informational raw-question recall was 4/11 vs 3/11 after rewrite; rewriting changes the query but not the recall ceiling. The ceiling is the same one Week 4 measured: 22 of 29 retrieval turns miss at least one golden id.
 
@@ -85,11 +87,14 @@ Runs (identical metric totals):
 
 **5.6 Empty-metric and edge behavior is safe.** Turns with no expected standalone/context-switch/evidence-ref produce `(0, 0)` rates that render as empty cells / `n/a`, never crashes; the live evals completed cleanly with only standard W3/W4 warnings.
 
+**5.7 Evidence-reference vacuity.** 3 of the 6 evidence-reference turns resolved to an EMPTY list — `conv-02` t3, `conv-07` t3, `conv-08` t4 — because the previous turn's actual top-10 contained only kitab pages (no `quran:`/`bukhari:` ids). They therefore pass their 1/1 check trivially, contribute 0 ids to the 301 citation denominator, and would leave a W7 answer layer with no evidence to synthesize from. The per-turn CSV records the empty `resolved_evidence_ids` for these turns.
+
 ## 6. Decisions
 
 - **Evidence Reference Resolution Accuracy = mechanical semantics** against the previous turn's actual `last_evidence_ids` filtered by expected reference type (user-approved; golden encodes the type).
 - **Keep tested ellipsis behavior** (short topic-less questions are follow-ups) and match spec cue `bagaimana dengan`; spec/plan amended (`bc722c7`).
 - **No retriever default changes.** Dense e5-base remains the default; the `--ar-translate en` anchor stays opt-in (W4 guardrail).
+- **Rewriter language fallback is conservative.** For languages outside id/en/ar, `RuleBasedRewriter` returns `standalone_question=None` rather than the plan's passthrough fallback — safer (no merged-language query) and test-covered (`test_unknown_language_has_no_rewrite`).
 - **Source-aware kitab cap deferred to Week 6** (fusion/RRF), per the W4.2 recommendation.
 
 ## 7. Recommendations for Week 6

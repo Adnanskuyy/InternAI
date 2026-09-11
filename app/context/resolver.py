@@ -24,7 +24,7 @@ _ANAPHORIC_ID = (
     "bagaimana kalau",
     "bagaimana jika",
     "kalau begitu",
-    "bisakah dengan",
+    "bagaimana dengan",
     "dan jika",
     "kalau",
     "jika",

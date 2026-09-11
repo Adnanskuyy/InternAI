@@ -85,6 +85,7 @@ def test_anaphoric_openers_id_and_en():
     for question, cue in (
         ("Kalau airnya tidak berubah, bagaimana?", "kalau"),
         ("Bagaimana kalau airnya tidak berubah?", "bagaimana kalau"),
+        ("Bagaimana dengan air yang tidak berubah?", "bagaimana dengan"),
         ("What if the water is not available?", "what if"),
         ("And if the water is not available?", "and if"),
         ("ماذا لو انقطع الماء؟", "ماذا لو"),

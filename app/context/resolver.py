@@ -63,7 +63,7 @@ def _deictic_after(question: str, position: int) -> str | None:
     if boundary is not None:
         window = window[: boundary.start()]
     for cue in _DEICTIC:
-        if cue in window:
+        if _has_latin_word(window, cue):
             return cue
     return None
 

@@ -80,6 +80,25 @@ def test_punctuation_boundary_stops_deictic_window():
     assert outcome.reference_type == REFERENCE_HADIS
 
 
+def test_deictic_substring_in_gitu_is_not_evidence_reference():
+    outcome = ContextResolver().resolve("Ayat tentang sabar gitu apa ya?", _state(), _other())
+    assert outcome.resolution_kind == KIND_STANDALONE
+    assert outcome.is_follow_up is False
+
+
+def test_deictic_substring_in_situasi_is_not_evidence_reference():
+    outcome = ContextResolver().resolve("Hadis tentang niat situasi apa?", _state(), _other())
+    assert outcome.resolution_kind == KIND_STANDALONE
+    assert outcome.is_follow_up is False
+
+
+def test_ayat_deictic_control_still_resolves():
+    outcome = ContextResolver().resolve("Ayat yang tadi tolong jelaskan", _state(), _other())
+    assert outcome.resolution_kind == KIND_EVIDENCE_REFERENCE
+    assert outcome.reference_type == REFERENCE_AYAT
+    assert outcome.matched_cue == "ayat"
+
+
 def test_anaphoric_openers_id_and_en():
     resolver = ContextResolver()
     for question, cue in (

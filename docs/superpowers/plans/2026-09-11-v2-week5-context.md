@@ -1682,7 +1682,8 @@ def test_evidence_reference_matches_is_order_insensitive_set_equality():
     assert evidence_reference_matches(["quran:2:275", "quran:5:6"], "ayat", LAST)
     assert not evidence_reference_matches(["quran:5:6"], "ayat", LAST)
     assert not evidence_reference_matches(["quran:5:6"], "hadis", LAST)
-    assert evidence_reference_matches([], "hadis", LAST)
+    assert evidence_reference_matches([], "hadis", [])
+    assert not evidence_reference_matches([], "hadis", LAST)
 
 
 def test_standalone_matches_normalizes_both_sides():

@@ -94,10 +94,12 @@
 
 **Deliverable:** RRF/weighted fusion, measured-optional reranker, Evidence Object with raw_locator.
 
-- [ ] Task 6.1: Candidate fusion / RRF (§19).
-- [ ] Task 6.2: Evidence Object + raw_locator (§21) — traceable to raw file.
-- [ ] Task 6.3: Reranker — implement optional cross-encoder path; **measured against dense baseline on graded nDCG@10** (v1 guardrail). If it does not beat dense, keep dense default and document.
-- [ ] Task 6.4: Fusion tuning (query-length-aware weights) — only if it beats pure RRF / dense.
+- [x] Task 6.1: Candidate fusion / RRF (§19).
+- [x] Task 6.2: Evidence Object + raw_locator (§21) — traceable to raw file.
+- [x] Task 6.3: Reranker — implement optional cross-encoder path; **measured against dense baseline on graded nDCG@10** (v1 guardrail). If it does not beat dense, keep dense default and document.
+- [x] Task 6.4: Fusion tuning (query-length-aware weights) — only if it beats pure RRF / dense.
+
+**Decision note (2026-09-14):** Guardrail held — dense stays the default retriever. C (RRF) ≤ A (dense) on every language (id 0.227 vs 0.247, en 0.150 vs 0.263, ar 0.016 = A); Task 6.4 fusion tuning skipped since RRF itself adds no gain over dense. D (RRF+rerank) beats A only on en (nDCG@10 0.382 vs 0.263) but loses on id (0.204 vs 0.247, recall@10 0.303 vs 0.371) — reranker shipped as opt-in only, per-language routing (en → rerank) out of scope pending user approval. Evidence Object shipped (§21): every evidence carries a non-empty `raw_locator.file` (merged Quran rows store the id+en locator list). Known carry-overs: ar recall@10 = 0.000 in all four modes (sparse returned empty retrieved lists for Q36–Q38, Q40, Q41), F2 near-dup status on the v2 corpus carried from W5. See the Week 6 report.
 
 ## Week 7 — Answer & Verification (Pedoman §29 W7; §§22–23, 26)
 

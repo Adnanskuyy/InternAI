@@ -122,9 +122,84 @@ def test_dense_sparse_alternating_merge(env):
     dense = FakePoolRetriever({("quran",): [_hit("q:1", 0.9), _hit("q:2", 0.8)], ("hadith",): []})
     sparse = FakePoolRetriever({("quran",): [_hit("s:1", 12.0), _hit("s:2", 11.0)], ("hadith",): []})
     ret = BalancedRetriever(client, "w3col", dense=dense, sparse=sparse,
-                            paths=("dense", "sparse"))
+                            paths=("dense", "sparse"), fusion="interleave")
     hits = ret.search("niat", lang="id", top_k=10)
     assert [h.source_id for h in hits] == ["q:1", "s:1", "q:2", "s:2"]
+
+
+def test_rrf_fuse_sums_reciprocal_ranks():
+    from app.retrieval.balanced import _rrf_fuse
+
+    fused = _rrf_fuse([[_hit("a", 0.9), _hit("b", 0.8)], [_hit("b", 12.0), _hit("c", 11.0)]], 60)
+    # a: 1/(60+1); b: 1/(60+1) + 1/(60+2); c: 1/(60+2)
+    by_id = {h.source_id: h.score for h in fused}
+    assert by_id["b"] == pytest.approx(1 / 61 + 1 / 62)
+    assert by_id["a"] == pytest.approx(1 / 61)
+    assert by_id["c"] == pytest.approx(1 / 62)
+    assert [h.source_id for h in fused] == ["b", "a", "c"]
+
+
+def test_rrf_fuse_tie_breaks_stable_by_source_id():
+    from app.retrieval.balanced import _rrf_fuse
+
+    fused = _rrf_fuse([[_hit("z", 0.9)], [_hit("a", 12.0)]], 60)
+    assert [h.source_id for h in fused] == ["a", "z"]  # same score -> source_id asc
+
+
+def test_rrf_is_default_fusion_for_both_paths(env):
+    client, _ = env
+    dense = FakePoolRetriever({("quran",): [_hit("q:1", 0.9), _hit("q:2", 0.8)], ("hadith",): []})
+    sparse = FakePoolRetriever({("quran",): [_hit("q:2", 12.0)], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=dense, sparse=sparse, paths=("dense", "sparse"))
+    hits = ret.search("niat", lang="id", top_k=10)
+    # q:2 seen by both paths: dense rank 2 (1/62) + sparse rank 1 (1/61) > q:1's 1/61 -> q:2 first
+    assert [h.source_id for h in hits] == ["q:2", "q:1"]
+    assert hits[0].score == pytest.approx(1 / 61 + 1 / 62)
+
+
+def test_rrf_respects_rrf_k(env):
+    client, _ = env
+    dense = FakePoolRetriever({("quran",): [_hit("q:1", 0.9)], ("hadith",): []})
+    sparse = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=dense, sparse=sparse,
+                            paths=("dense", "sparse"), rrf_k=5)
+    hits = ret.search("niat", lang="id", top_k=10)
+    assert hits[0].score == pytest.approx(1 / 6)
+
+
+def test_rrf_exact_hits_pinned_and_excluded_from_fusion(env):
+    client, exact = env
+    dense = FakePoolRetriever({("quran",): [_hit("quran:1:1", 0.9)], ("hadith",): []})
+    sparse = FakePoolRetriever({("quran",): [], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=dense, sparse=sparse,
+                            paths=("dense", "sparse"), exact=exact)
+    hits = ret.search("QS 2:183", lang="id", top_k=10)
+    assert hits[0].source_id == "quran:2:183" and hits[0].origin == "exact" and hits[0].rank == 0
+    assert hits[1].source_id == "quran:1:1"
+    assert hits[1].score == pytest.approx(1 / 61)  # dense rank 1 in its path list
+
+
+def test_fusion_rrf_with_single_path_rejected(env):
+    client, _ = env
+    with pytest.raises(ValueError, match="fusion"):
+        BalancedRetriever(client, "w3col", dense=FakePoolRetriever({}), paths=("dense",),
+                          fusion="rrf")
+
+
+def test_fusion_invalid_value_rejected(env):
+    client, _ = env
+    with pytest.raises(ValueError, match="fusion"):
+        BalancedRetriever(client, "w3col", dense=FakePoolRetriever({}), paths=("dense",),
+                          fusion="bogus")
+
+
+def test_dense_only_default_behavior_unchanged(env):
+    client, _ = env
+    fake = FakePoolRetriever({("quran",): [_hit("q:1", 0.9)], ("hadith",): []})
+    ret = BalancedRetriever(client, "w3col", dense=fake, paths=("dense",))
+    hits = ret.search("niat", lang="id", top_k=10)
+    assert [h.source_id for h in hits] == ["q:1"]
+    assert hits[0].score == 0.9  # raw scores, not fused
 
 
 def test_transformer_applied_after_exact_detection(env):

@@ -30,6 +30,21 @@ def _interleave(a: list[RetrievalHit], b: list[RetrievalHit]) -> list[RetrievalH
     return out
 
 
+def _rrf_fuse(lists: list[list[RetrievalHit]], k: int) -> list[RetrievalHit]:
+    scores: dict[str, float] = {}
+    first: dict[str, RetrievalHit] = {}
+    for lst in lists:
+        for rank, hit in enumerate(lst, start=1):
+            scores[hit.source_id] = scores.get(hit.source_id, 0.0) + 1.0 / (k + rank)
+            first.setdefault(hit.source_id, hit)
+    ordered = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+    return [
+        RetrievalHit(source_id=sid, score=score, rank=0,
+                     origin=first[sid].origin, payload=dict(first[sid].payload))
+        for sid, score in ordered
+    ]
+
+
 class BalancedRetriever:
     def __init__(
         self,
@@ -45,6 +60,8 @@ class BalancedRetriever:
         kitab_pool: int = KITAB_POOL,
         query_transformer: Optional[Callable[[str, str], tuple[str, str]]] = None,
         sparse_query_transformer: Optional[Callable[[str], str]] = None,
+        rrf_k: int = 60,
+        fusion: Optional[str] = None,
     ):
         if not paths or any(p not in ("dense", "sparse") for p in paths):
             raise ValueError(f"paths must be a non-empty subset of ('dense','sparse'), got {paths!r}")
@@ -52,6 +69,10 @@ class BalancedRetriever:
             raise ValueError("paths includes 'dense' but no DenseRetriever was provided")
         if "sparse" in paths and sparse is None:
             raise ValueError("paths includes 'sparse' but no BM25Retriever was provided")
+        if fusion not in (None, "rrf", "interleave"):
+            raise ValueError(f"fusion must be None, 'rrf', or 'interleave', got {fusion!r}")
+        if fusion == "rrf" and not ("dense" in paths and "sparse" in paths):
+            raise ValueError("fusion='rrf' requires both 'dense' and 'sparse' paths")
         self._client = client
         self._collection = collection
         self._dense = dense
@@ -61,6 +82,8 @@ class BalancedRetriever:
         self._pools = {QURAN_TYPE: quran_pool, HADITH_TYPE: hadith_pool, KITAB_TYPE: kitab_pool}
         self._transformer = query_transformer
         self._sparse_transformer = sparse_query_transformer
+        self._rrf_k = rrf_k
+        self._fusion = fusion or ("rrf" if "sparse" in paths and "dense" in paths else None)
 
     def fetch_by_source_id(self, source_id: str) -> Optional[RetrievalHit]:
         records = self._client.retrieve(
@@ -124,7 +147,9 @@ class BalancedRetriever:
         dense_ranked.sort(key=lambda h: h.score, reverse=True)
         sparse_ranked.sort(key=lambda h: h.score, reverse=True)
 
-        if "sparse" in self._paths and "dense" in self._paths:
+        if self._fusion == "rrf":
+            merged = _rrf_fuse([dense_ranked, sparse_ranked], self._rrf_k)
+        elif "sparse" in self._paths and "dense" in self._paths:
             merged = _interleave(dense_ranked, sparse_ranked)
         elif "sparse" in self._paths:
             merged = sparse_ranked

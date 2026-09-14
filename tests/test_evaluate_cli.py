@@ -161,15 +161,30 @@ def test_compose_slug_fusion_and_rerank():
 
 
 def test_main_rejects_fusion_without_sparse_mode():
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         main(["--fusion", "rrf", "--mode", "dense"])
+    assert exc.value.code == 2
 
 
 def test_main_rejects_rerank_without_sparse_mode():
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         main(["--rerank", "--mode", "dense"])
+    assert exc.value.code == 2
 
 
 def test_main_rejects_unknown_fusion():
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as exc:
         main(["--fusion", "bogus"])
+    assert exc.value.code == 2
+
+
+def test_main_rejects_rerank_with_sparse_only_mode():
+    with pytest.raises(SystemExit) as exc:
+        main(["--rerank", "--mode", "sparse"])
+    assert exc.value.code == 2
+
+
+def test_main_rejects_interleave_fusion_with_rerank():
+    with pytest.raises(SystemExit) as exc:
+        main(["--fusion", "interleave", "--rerank", "--mode", "dense+sparse"])
+    assert exc.value.code == 2

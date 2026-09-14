@@ -274,8 +274,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--expansion sparse requires --mode to include sparse")
     if args.fusion and "sparse" not in args.mode:
         parser.error("--fusion requires --mode to include sparse")
-    if args.rerank and "sparse" not in args.mode:
-        parser.error("--rerank requires --mode to include sparse (rerank over fused candidates)")
+    if args.rerank and args.mode != "dense+sparse":
+        parser.error("--rerank requires --mode dense+sparse (rerank over fused candidates)")
+    if args.fusion == "interleave" and args.rerank:
+        parser.error("--rerank is only sanctioned with --fusion rrf (interleave+rerank is unmeasured)")
 
     try:
         client = QdrantClient(url=args.url, timeout=5)

@@ -20,7 +20,12 @@ TOPICS = load_topics(ROOT / "config" / "topics.json")
 def _hit(source_id, origin="dense"):
     return RetrievalHit(
         source_id=source_id, score=0.9, rank=0, origin=origin,
-        payload={"source_id": source_id},
+        payload={
+            "source_id": source_id, "source_type": "hadith",
+            "source_name": "Shahih Bukhari", "reference": "HR Bukhari 1",
+            "arabic": "نِيَّةُ", "indonesian": "Niat",
+            "raw_locator": {"file": "bukhari_001.json", "row_no": 1},
+        },
     )
 
 
@@ -144,6 +149,16 @@ def test_evidence_ids_capped_at_ten(tmp_path):
     result = _pipe(tmp_path, retriever).ask("c1", "Apa itu najis?")
     assert result.evidence_ids == [f"quran:2:{i}" for i in range(1, 11)]
     assert result.last_evidence_ids == result.evidence_ids
+
+
+def test_turn_result_carries_evidences(tmp_path):
+    first = "Bagaimana hukum air sedikit terkena najis?"
+    retriever = FakeRetriever({first: [_hit("bukhari:book-4:row-105")]})
+    result = _pipe(tmp_path, retriever).ask("c1", first)
+    assert len(result.evidences) == 1
+    e = result.evidences[0]
+    assert e.evidence_id == "EV-001"
+    assert e.source_id == "bukhari:book-4:row-105"
 
 
 def test_evidence_reference_fetch_path_integration(tmp_path):

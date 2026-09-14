@@ -11,6 +11,7 @@ from app.context.resolver import (
 )
 from app.context.rewriter import Rewriter, RuleBasedRewriter
 from app.context.state import ConversationState, ConversationStore, TurnRecord
+from app.rag.evidence import Evidence, build_evidences
 from app.rag.query_analyzer import QueryAnalysis, classify_query
 from app.retrieval.base import RetrievalHit
 from app.retrieval.language import detect_language
@@ -31,6 +32,7 @@ class TurnResult:
     last_evidence_ids: list[str]
     classification: QueryAnalysis
     hits: list[RetrievalHit] = field(default_factory=list)
+    evidences: list[Evidence] = field(default_factory=list)
     elapsed_ms: float = 0.0
 
 
@@ -84,6 +86,7 @@ class ConversationPipeline:
             hits = self._retriever.search(standalone_question or question, top_k=self._top_k)
 
         evidence_ids = _dedupe([hit.source_id for hit in hits])[:MAX_EVIDENCE_IDS]
+        evidences = build_evidences(hits, limit=MAX_EVIDENCE_IDS)
 
         if resolution.resolution_kind in (KIND_FIRST_TURN, KIND_CONTEXT_SWITCH):
             state.active_topic = classification.topic
@@ -117,5 +120,6 @@ class ConversationPipeline:
             last_evidence_ids=list(state.last_evidence_ids),
             classification=classification,
             hits=list(hits),
+            evidences=list(evidences),
             elapsed_ms=(time.perf_counter() - started) * 1000,
         )

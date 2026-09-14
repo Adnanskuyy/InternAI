@@ -47,6 +47,32 @@ def test_build_evidences_assigns_ids_after_truncation():
     assert ev[-1].source_id == "s:9"
 
 
+def test_build_evidences_accepts_list_raw_locator():
+    hits = [_hit("quran:2:183", payload={
+        "source_id": "quran:2:183",
+        "raw_locator": [
+            {"file": "quran-uthmani-id.json", "surah_id": 2, "verse_id": 183},
+            {"file": "quran-uthmani-en.json", "surah_id": 2, "verse_id": 183},
+        ],
+    })]
+    ev = build_evidences(hits)[0]
+    assert ev.raw_locator == {
+        "items": [
+            {"file": "quran-uthmani-id.json", "surah_id": 2, "verse_id": 183},
+            {"file": "quran-uthmani-en.json", "surah_id": 2, "verse_id": 183},
+        ]
+    }
+    assert ev.has_raw_file()
+
+
+def test_has_raw_file():
+    assert Evidence("EV-001", "s:1", "", "", "", "", "", 0.0,
+                    {"file": "b.json"}).has_raw_file()
+    assert not Evidence("EV-001", "s:1", "", "", "", "", "", 0.0, {}).has_raw_file()
+    assert not Evidence("EV-001", "s:1", "", "", "", "", "", 0.0,
+                        {"items": [{"row_no": 1}]}).has_raw_file()
+
+
 def test_bukhari_payload_keeps_row_no_locator():
     hits = [_hit("bukhari:book-1:row-1", payload={
         "source_id": "bukhari:book-1:row-1", "source_type": "hadith",

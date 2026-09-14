@@ -15,6 +15,22 @@ class Evidence:
     score: float
     raw_locator: dict = field(default_factory=dict)
 
+    def has_raw_file(self) -> bool:
+        if "file" in self.raw_locator:
+            return bool(self.raw_locator["file"])
+        return any(
+            isinstance(entry, dict) and entry.get("file")
+            for entry in self.raw_locator.get("items", [])
+        )
+
+
+def _normalize_raw_locator(value) -> dict:
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, list):
+        return {"items": [entry for entry in value if isinstance(entry, dict)]}
+    return {}
+
 
 def build_evidences(hits: list[RetrievalHit], *, limit: int = 10) -> list[Evidence]:
     out: list[Evidence] = []
@@ -29,6 +45,6 @@ def build_evidences(hits: list[RetrievalHit], *, limit: int = 10) -> list[Eviden
             arabic=payload.get("arabic", ""),
             indonesian=payload.get("indonesian") or payload.get("english") or "",
             score=hit.score,
-            raw_locator=dict(payload.get("raw_locator") or {}),
+            raw_locator=_normalize_raw_locator(payload.get("raw_locator")),
         ))
     return out

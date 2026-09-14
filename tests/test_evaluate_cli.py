@@ -144,3 +144,32 @@ def test_main_rejects_bad_ar_translate(monkeypatch):
     with pytest.raises(SystemExit) as exc:
         main(["--ar-translate", "fr"])
     assert exc.value.code == 2
+
+
+def test_compose_slug_fusion_and_rerank():
+    from scripts.evaluate_retrieval import compose_slug
+
+    assert compose_slug("dense+sparse", "golden", "none", "none", fusion="rrf") == \
+        "dense-sparse-rrf"
+    assert compose_slug("dense+sparse", "golden", "none", "none",
+                        fusion="rrf", rerank=True) == "dense-sparse-rrf-rerank"
+    assert compose_slug("dense+sparse", "golden", "none", "none",
+                        fusion="interleave") == "dense-sparse-interleave"
+    # no fusion/rerank -> unchanged legacy slugs
+    assert compose_slug("dense", "golden", "none", "none") == "dense"
+    assert compose_slug("dense+sparse", "golden", "none", "none") == "dense-sparse"
+
+
+def test_main_rejects_fusion_without_sparse_mode():
+    with pytest.raises(SystemExit):
+        main(["--fusion", "rrf", "--mode", "dense"])
+
+
+def test_main_rejects_rerank_without_sparse_mode():
+    with pytest.raises(SystemExit):
+        main(["--rerank", "--mode", "dense"])
+
+
+def test_main_rejects_unknown_fusion():
+    with pytest.raises(SystemExit):
+        main(["--fusion", "bogus"])

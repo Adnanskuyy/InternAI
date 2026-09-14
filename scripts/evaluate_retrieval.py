@@ -16,6 +16,8 @@ from app.indexing.embedding import BGE3Dense, FastembedBM25, STDense
 from app.retrieval.balanced import BalancedRetriever
 from app.retrieval.dense import DenseRetriever
 from app.retrieval.exact import ExactDetector, build_bukhari_primary, build_surah_aliases
+from app.retrieval.reranked import RerankedRetriever
+from app.retrieval.reranker import CrossEncoderReranker
 from app.retrieval.sparse import BM25Retriever
 from evaluation.metrics import (
     exact_reference_accuracy,
@@ -30,17 +32,18 @@ DEFAULT_URL = "http://localhost:6333"
 DEFAULT_COLLECTION = "islamic-sources-v2"
 DEFAULT_SOURCE_ROOT = "source_truth"
 DEFAULT_CONFIG = "config/sources.json"
-DEFAULT_OUT_DIR = "evaluation/results/v2/week4"
+DEFAULT_OUT_DIR = "evaluation/results/v2/week6"
 DEFAULT_TOP_K = 10
 MODES = ("dense", "sparse", "dense+sparse")
 LANG_SOURCES = ("golden", "detected")
 EXPANSIONS = ("none", "sparse")
 AR_TRANSLATE = ("none", "id", "en")
+FUSIONS = ("rrf", "interleave")
 DEFAULT_TOPICS = "config/topics.json"
 DEFAULT_SYNONYMS = "config/synonyms.json"
 
 
-def compose_slug(mode: str, lang_source: str, expansion: str, ar_translate: str, norm_ar: str = "off", dense_model: str = "e5-base") -> str:
+def compose_slug(mode: str, lang_source: str, expansion: str, ar_translate: str, norm_ar: str = "off", dense_model: str = "e5-base", fusion: str | None = None, rerank: bool = False) -> str:
     parts = [mode.replace("+", "-")]
     if lang_source == "detected":
         parts.append("detected")
@@ -54,6 +57,10 @@ def compose_slug(mode: str, lang_source: str, expansion: str, ar_translate: str,
         parts.append("normfull")
     if dense_model == "bge-m3":
         parts.append("bge3")
+    if fusion is not None:
+        parts.append(fusion)
+    if rerank:
+        parts.append("rerank")
     return "-".join(parts)
 
 
@@ -133,6 +140,7 @@ def build_retriever(
     query_transformer=None,
     norm_ar: str = "off",
     dense_model: str = "e5-base",
+    fusion: str | None = None,
 ) -> BalancedRetriever:
     dense = (STDense() if dense_model == "e5-base" else BGE3Dense()) if "dense" in mode else None
     sparse = FastembedBM25() if "sparse" in mode else None
@@ -148,6 +156,7 @@ def build_retriever(
         paths=tuple(mode.split("+")),
         sparse_query_transformer=sparse_query_transformer,
         query_transformer=query_transformer,
+        fusion=fusion,
     )
 
 
@@ -170,6 +179,8 @@ def run_retrieval_eval(
     topics: dict | None = None,
     norm_ar: str = "off",
     dense_model: str = "e5-base",
+    fusion: str | None = None,
+    rerank: str | None = None,
 ) -> tuple[list[dict], int]:
     from app.rag.query_analyzer import classify_query
     from app.retrieval.language import detect_language
@@ -181,7 +192,10 @@ def run_retrieval_eval(
         query_transformer=query_transformer,
         norm_ar=norm_ar,
         dense_model=dense_model,
+        fusion=fusion,
     )
+    if rerank:
+        retriever = RerankedRetriever(retriever, CrossEncoderReranker(rerank), candidate_k=50)
     scored, skipped = _select_scored(questions)
     rows: list[dict] = []
     for q in scored:
@@ -247,10 +261,21 @@ def main(argv: list[str] | None = None) -> int:
              "or bge-m3 (1024-dim, no prefixes)",
     )
     parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
-    parser.add_argument("--tag", default="w4")
+    parser.add_argument("--tag", default="w6")
+    parser.add_argument("--fusion", choices=FUSIONS, default=None,
+                        help="merge mode when both dense+sparse paths run: rrf "
+                             "(default when both paths are active) or interleave (legacy)")
+    parser.add_argument(
+        "--rerank", nargs="?", const="BAAI/bge-reranker-base", default=None,
+        help="opt-in cross-encoder reranker over fetched candidates (slow: downloads the model)",
+    )
     args = parser.parse_args(argv)
     if args.expansion == "sparse" and "sparse" not in args.mode:
         parser.error("--expansion sparse requires --mode to include sparse")
+    if args.fusion and "sparse" not in args.mode:
+        parser.error("--fusion requires --mode to include sparse")
+    if args.rerank and "sparse" not in args.mode:
+        parser.error("--rerank requires --mode to include sparse (rerank over fused candidates)")
 
     try:
         client = QdrantClient(url=args.url, timeout=5)
@@ -301,11 +326,13 @@ def main(argv: list[str] | None = None) -> int:
         topics=topics,
         norm_ar=args.norm_ar,
         dense_model=args.dense_model,
+        fusion=args.fusion,
+        rerank=args.rerank,
     )
     probes = run_probe_eval(client, args.collection, detector)
     agg = aggregate_by_language(rows, top_k=args.top_k)
     tag = date.today().isoformat()
-    slug = compose_slug(args.mode, args.lang_source, args.expansion, args.ar_translate, args.norm_ar, args.dense_model)
+    slug = compose_slug(args.mode, args.lang_source, args.expansion, args.ar_translate, args.norm_ar, args.dense_model, fusion=args.fusion, rerank=args.rerank is not None)
     names = metric_names(args.top_k)
 
     _write_csv(
@@ -331,8 +358,10 @@ def main(argv: list[str] | None = None) -> int:
          for p in probes],
     )
 
-    print(f"[eval] mode={args.mode} collection={args.collection} questions={len(rows)} "
-          f"skipped_no_answer={skipped} (refusal/out-of-scope -> W7)")
+    fusion_info = f" fusion={args.fusion}" if args.fusion else ""
+    rerank_info = f" rerank={args.rerank}" if args.rerank else ""
+    print(f"[eval] mode={args.mode}{fusion_info}{rerank_info} collection={args.collection} "
+          f"questions={len(rows)} skipped_no_answer={skipped} (refusal/out-of-scope -> W7)")
     recall_key, mrr_key, ndcg_key = f"recall@{args.top_k}", f"mrr@{args.top_k}", f"ndcg@{args.top_k}"
     for lang, vals in agg.items():
         print(f"[eval] {lang}: {recall_key}={vals[recall_key]:.3f} {ndcg_key}={vals[ndcg_key]:.3f} "

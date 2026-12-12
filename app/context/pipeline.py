@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from app.context.resolver import (
     KIND_CONTEXT_SWITCH,
@@ -11,10 +12,14 @@ from app.context.resolver import (
 )
 from app.context.rewriter import Rewriter, RuleBasedRewriter
 from app.context.state import ConversationState, ConversationStore, TurnRecord
+from app.rag.answer_models import AnswerResult
 from app.rag.evidence import Evidence, build_evidences
 from app.rag.query_analyzer import QueryAnalysis, classify_query
 from app.retrieval.base import RetrievalHit
 from app.retrieval.language import detect_language
+
+if TYPE_CHECKING:
+    from app.rag.pipeline import AnswerPipeline
 
 MAX_EVIDENCE_IDS = 10
 
@@ -34,6 +39,7 @@ class TurnResult:
     hits: list[RetrievalHit] = field(default_factory=list)
     evidences: list[Evidence] = field(default_factory=list)
     elapsed_ms: float = 0.0
+    answer: AnswerResult | None = None
 
 
 def _dedupe(source_ids: list[str]) -> list[str]:
@@ -55,6 +61,7 @@ class ConversationPipeline:
         *,
         rewriter: Rewriter | None = None,
         top_k: int = 10,
+        answerer: AnswerPipeline | None = None,
     ) -> None:
         self._retriever = retriever
         self._store = store
@@ -62,6 +69,7 @@ class ConversationPipeline:
         self._resolver = ContextResolver()
         self._rewriter = rewriter or RuleBasedRewriter()
         self._top_k = top_k
+        self._answerer = answerer
 
     def ask(self, conversation_id: str, question: str, *, lang: str | None = None) -> TurnResult:
         started = time.perf_counter()
@@ -108,6 +116,14 @@ class ConversationPipeline:
             )
         )
         self._store.save(state)
+        answer = None
+        if self._answerer is not None:
+            answer = self._answerer.answer(
+                question,
+                list(evidences),
+                language=language,
+                conversation_id=conversation_id,
+            )
         return TurnResult(
             conversation_id=conversation_id,
             turn_index=len(state.turns),
@@ -122,4 +138,5 @@ class ConversationPipeline:
             hits=list(hits),
             evidences=list(evidences),
             elapsed_ms=(time.perf_counter() - started) * 1000,
+            answer=answer,
         )

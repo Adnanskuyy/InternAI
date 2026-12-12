@@ -105,11 +105,25 @@
 
 **Deliverable:** structured answer, claim verifier, citation validator, refusal rules.
 
-- [ ] Task 7.1: Answer generator with strict rules (§22) — answer only from evidence, no fabrication, state limitations.
-- [ ] Task 7.2: Structured output (§23) — summary, sections with evidence_ids, conclusion, confidence, limitations.
-- [ ] Task 7.3: Claim verifier — LLM-verified claims vs evidence; never infer from absence of retrieval (§22.5).
-- [ ] Task 7.4: Citation validator — citations must reference `evidence_id`.
-- [ ] Task 7.5: Source-capability handling (§26) — refused/unavailable source responses (fathul_qarib/muin disabled).
+**Decision note (2026-12-12):** All five tasks shipped via a 3-wave swarm
+(6 workers on opencode-go/deepseek-v4.1-flash; orchestrator verified each
+wave against the fast suite before committing). Contracts first
+(`llm.py`, `answer_models.py`), then the capability gate with refined §26
+semantics — refuse only when the question names kitab sources and NONE
+named is enabled (v1 refused on any mention; golden-set Q28 disproves
+that) — then generator / citation validator / claim verifier, then
+pipeline composition + `ask_cli.py`. Fast suite 381 passed, 12
+deselected (baseline 284). Live spot-check: Q27 refusal verified against
+live Qdrant with NO LLM call, naming Fathul Mu'in; the full-generation
+attempt was blocked by endpoint token-quota exhaustion (429,
+355.8M/350M monthly) — documented in the W7 report §3, CLI failed fast
+per §6.
+
+- [x] Task 7.1: Answer generator with strict rules (§22) — answer only from evidence, no fabrication, state limitations.
+- [x] Task 7.2: Structured output (§23) — summary, sections with evidence_ids, conclusion, confidence, limitations.
+- [x] Task 7.3: Claim verifier — LLM-verified claims vs evidence; never infer from absence of retrieval (§22.5).
+- [x] Task 7.4: Citation validator — citations must reference `evidence_id`.
+- [x] Task 7.5: Source-capability handling (§26) — refused/unavailable source responses (fathul_qarib/muin disabled).
 
 ## Week 8 — API & Evaluation (Pedoman §29 W8; §§25, 28)
 

@@ -2,11 +2,12 @@
 
 Hybrid retrieval (dense + sparse + exact) with evidence-traceable
 answers: every retrieved passage carries a locator back to its raw
-source file, so an answer can always be audited against the texts
-it came from.
+source file, and every generated answer is citation-checked and
+claim-verified, so it can always be audited against the texts it
+came from.
 
-**Status:** branch `v2-rebuild` · Week 6 (reranking & evidence)
-complete · Week 7 (answer & verification) is next.
+**Status:** branch `v2-rebuild` · Week 7 (answer & verification)
+complete · Week 8 (API & evaluation) is next.
 
 ## What it does
 
@@ -24,8 +25,16 @@ complete · Week 7 (answer & verification) is next.
   carries a non-empty `raw_locator.file` traceable to the raw
   source files (dict and list payload shapes). Wired into
   `ConversationPipeline.ask()` as `TurnResult.evidences`.
-- Ships evaluation CLIs that reproduce the Week 6 four-way
-  retrieval matrix (dense / sparse / RRF / RRF+rerank) per language.
+- **Generates verified answers (Week 7):** a §26 source-capability
+  gate refuses questions that need unavailable kitab sources (e.g.
+  Fathul Mu'in) **without calling the LLM**; a §22-strict generator
+  composes §23 JSON answers only from the evidence; a deterministic
+  citation validator plus an LLM claim verifier (§22.5) give every
+  answer a status (passed / failed / inconclusive) and a
+  deterministic confidence — never LLM self-grading.
+- Ships evaluation CLIs that reproduce the Week 6 four-way retrieval
+  matrix (dense / sparse / RRF / RRF+rerank) per language, and
+  `scripts/ask_cli.py` for one-shot / interactive verified answers.
 
 ## How it works
 
@@ -40,7 +49,13 @@ user query
      legacy interleave kept for compatibility)
   -> optional rerank (CrossEncoderReranker + RerankedRetriever, opt-in)
   -> Evidence Objects (build_evidences -> EV-001…, raw_locator.file)
-  -> ConversationPipeline.ask() -> TurnResult.evidences
+  -> AnswerPipeline (app/rag/pipeline.py, Week 7):
+       §26 capability gate (refusal names the missing source, no LLM call)
+       §22 answer generator (JSON-only, temperature 0, one retry)
+       deterministic citation validator (unknown EV id / uncited section)
+       LLM claim verifier (§22.5; degrades to inconclusive, never raises)
+       status/confidence assembly -> §23 AnswerResult
+  -> ConversationPipeline.ask() -> TurnResult.evidences + TurnResult.answer
 ```
 
 ## Week 6 results — four-way retrieval matrix
@@ -83,9 +98,18 @@ fusion was attempted (Week 6 report §4).
 
 ## Honest caveats
 
-- **Arabic is near-zero this week:** ar recall@10 = 0.000 in all
-  four modes (nDCG@10 ≤ 0.021). Arabic questions likely need
-  query-side Arabic handling; out of scope for Week 6.
+- **Answer quality is not yet measured:** citation-correctness and
+  claim-support metrics over the golden set belong to Week 8's eval
+  harness (Task 8.3). The live full-generation spot-check was
+  blocked by endpoint token quota (429); the §26 refusal path was
+  verified live (Week 7 report §3).
+- **Claim verification is LLM-based** and degrades to
+  `inconclusive` when the verifier is unreachable; the
+  deterministic citation validator is the hard gate, and confidence
+  is a deterministic mapping from the verification outcome.
+- **Arabic retrieval is near-zero:** ar recall@10 = 0.000 in all
+  four W6 modes (nDCG@10 ≤ 0.021). Arabic questions likely need
+  query-side Arabic handling.
 - **Sparse is dramatically weak on English** (nDCG@10 0.030) and
   drags the RRF blend below dense on en/id — the main reason
   C < A.
@@ -96,19 +120,23 @@ fusion was attempted (Week 6 report §4).
 
 ## Repository layout
 
-- `app/` — application code: `rag/` (retrieval, evidence),
+- `app/` — application code: `rag/` (retrieval, evidence, and the
+  Week 7 answer layer: `llm`, `answer_models`, `capability`,
+  `answer`, `citation`, `verifier`, `pipeline`),
   `retrieval/`, `context/`, `api/`, `indexing/`, `models/`,
   `adapters/`
 - `scripts/` — `build_index.py` (build the Qdrant index),
   `evaluate_retrieval.py` (retrieval eval; `--fusion` and
   `--rerank` flags reproduce the Week 6 matrix),
-  `evaluate_conversations.py`, `validate_sources.py`
+  `evaluate_conversations.py`, `validate_sources.py`,
+  `ask_cli.py` (Week 7: one-shot / interactive verified answers)
 - `evaluation/` — golden question set and results, including
   `evaluation/results/v2/week6/` (12 committed CSVs)
-- `config/` — configuration
+- `config/` — configuration (`sources.json` `enabled` flags are
+  the §26 capability truth)
 - `docs/superpowers/reports/` — weekly reports; the source of
-  every number above is
-  `docs/superpowers/reports/2026-09-14-v2-week6-reranking-evidence-report.md`
+  the answer-layer claims above is
+  `docs/superpowers/reports/2026-12-12-v2-week7-answer-verification-report.md`
 
 ## Stack
 
@@ -118,26 +146,39 @@ qdrant-client, sentence-transformers, torch (cu128 index).
 
 ## Running the tests
 
-As reported at Week 6 report time:
+As reported at Week 7 report time:
 
 ```
 uv run pytest -m "not slow" -q
 ```
 
-Reported result (Week 6 report §9): 282 passed, 12 deselected.
+Reported result (Week 7 report §2): 381 passed, 12 deselected.
 Slow tests are gated behind `RUN_SLOW=1`.
 
 ## Seeing it in action
 
-There is no interactive ask-CLI on this branch yet. The honest
-demo is the evaluation walkthrough: run
-`scripts/evaluate_retrieval.py` with `--fusion` / `--rerank` flags
-to reproduce the matrix above, and read the Week 6 report for the
-evidence spot-check showing every evidence object tracing back to
-its raw file.
+`scripts/ask_cli.py` (Week 7) is the end-to-end demo — needs Qdrant
+running (docker container `qdrant-islamic-rag`) and an
+OpenAI-compatible endpoint in the environment (`OPENAI_API_KEY`,
+`OPENAI_BASE_URL`, `RAG_MODEL`):
+
+```
+uv run python scripts/ask_cli.py --question "Apa hukum wudhu menurut Fathul Mu'in?"
+uv run python scripts/ask_cli.py --question "Apa saja yang membatalkan wudhu?"
+```
+
+Live-verified (Week 7 report §3): the first command hits the §26
+capability gate and refuses **without any LLM call**, naming
+Fathul Mu'in as unavailable. The second exercises the full §22
+generation + verification path. The Week 6 retrieval matrix is
+still reproducible via `scripts/evaluate_retrieval.py` with
+`--fusion` / `--rerank`.
 
 ## Further reading
 
+- `docs/superpowers/reports/2026-12-12-v2-week7-answer-verification-report.md`
+  — Week 7 answer & verification report (modules, live refusal
+  spot-check, quota-blocked generation attempt, TDD notes)
 - `docs/superpowers/reports/2026-09-14-v2-week6-reranking-evidence-report.md`
   — Week 6 reranking & evidence report (metrics, guardrail
   verdict, evidence confirmation)

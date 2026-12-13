@@ -137,5 +137,51 @@ def test_production_client_builds_openai_sdk_from_env(monkeypatch):
 
     assert client.complete([{"role": "user", "content": "one"}]) == "built"
     assert client.complete([{"role": "user", "content": "two"}]) == "built"
-    assert seen == [{"api_key": "sk-test", "base_url": "https://example.test/v1"}]
+    assert seen == [
+        {"api_key": "sk-test", "base_url": "https://example.test/v1", "timeout": 600.0}
+    ]
     assert stub.completions.calls[0]["model"] == "gpt-test"
+
+
+def test_timeout_defaults_to_600s_when_env_unset(monkeypatch):
+    monkeypatch.delenv("OPENAI_TIMEOUT_S", raising=False)
+
+    assert OpenAICompatibleClient().timeout_s == 600.0
+
+
+def test_timeout_env_override(monkeypatch):
+    monkeypatch.setenv("OPENAI_TIMEOUT_S", "1800")
+
+    assert OpenAICompatibleClient().timeout_s == 1800.0
+
+
+def test_timeout_explicit_argument_overrides_env(monkeypatch):
+    monkeypatch.setenv("OPENAI_TIMEOUT_S", "1800")
+
+    assert OpenAICompatibleClient(timeout_s=42.0).timeout_s == 42.0
+
+
+def test_timeout_invalid_env_falls_back_to_default(monkeypatch):
+    monkeypatch.setenv("OPENAI_TIMEOUT_S", "not-a-number")
+
+    assert OpenAICompatibleClient().timeout_s == 600.0
+
+
+def test_sdk_timeout_env_is_passed_to_the_openai_sdk(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    monkeypatch.setenv("OPENAI_TIMEOUT_S", "1800")
+    seen: list[dict] = []
+
+    def factory(**kwargs):
+        seen.append(kwargs)
+        return StubSDK(content="ok")
+
+    monkeypatch.setattr(llm.openai, "OpenAI", factory)
+    client = OpenAICompatibleClient()
+
+    assert client.complete([{"role": "user", "content": "hi"}]) == "ok"
+    assert seen == [
+        {"api_key": "sk-test", "base_url": "https://example.test/v1", "timeout": 1800.0}
+    ]

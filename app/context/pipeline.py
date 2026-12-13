@@ -71,7 +71,22 @@ class ConversationPipeline:
         self._top_k = top_k
         self._answerer = answerer
 
-    def ask(self, conversation_id: str, question: str, *, lang: str | None = None) -> TurnResult:
+    def ask(
+        self,
+        conversation_id: str,
+        question: str,
+        *,
+        lang: str | None = None,
+        sources: list[str] | None = None,
+    ) -> TurnResult:
+        """Answer one turn.
+
+        ``sources`` is an explicit per-request source preference (§25 / W8 D2):
+        when not ``None`` it overrides the classification-derived
+        ``state.active_sources`` on every turn and is recorded in
+        ``TurnRecord.sources``. It is metadata only — retrieval is unchanged.
+        ``sources=None`` keeps the pre-W8 behavior exactly.
+        """
         started = time.perf_counter()
         state = self._store.load(conversation_id)
         if state is None:
@@ -100,6 +115,9 @@ class ConversationPipeline:
             state.active_topic = classification.topic
             state.active_issue = classification.issue
             state.active_sources = list(classification.source_preference or [])
+        if sources is not None:
+            # Explicit request preference wins over classification on every turn.
+            state.active_sources = list(sources)
         if resolution.resolution_kind != KIND_EVIDENCE_REFERENCE:
             state.last_evidence_ids = list(evidence_ids)
         state.turns.append(

@@ -1,0 +1,43 @@
+# InternAI v2 deployment — Week 8 @ §5.6.
+# qdrant + api only; ollama stays the EXISTING external container (spec D10):
+# model weights already live in its volume, duplicating them here wastes GBs.
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    depends_on:
+      - qdrant
+    environment:
+      # Service name inside the compose network; run_api.py reads QDRANT_URL
+      # (its localhost default is for host-side `uv run`).
+      QDRANT_URL: http://qdrant:6333
+      # Chat backend. Model-of-record (spec D5/D10) is the local ollama
+      # container, not the OpenAI cloud API:
+      #   OPENAI_BASE_URL=http://host.docker.internal:11434/v1
+      #   RAG_MODEL=qwen3.5:4b
+      #   OPENAI_API_KEY=***      (any non-empty value; ollama ignores it)
+      # Override in the shell/.env to point at a different OpenAI-compatible
+      # endpoint; the defaults below already are the ollama model-of-record.
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-http://host.docker.internal:11434/v1}
+      RAG_MODEL: ${RAG_MODEL:-qwen3.5:4b}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-ollama}
+    # Docker Desktop maps host.docker.internal itself; on Linux the api
+    # container needs this gateway entry to reach the host-side ollama.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Conversation state survives container restarts.
+    volumes:
+      - ./data/conversations:/app/data/conversations
+    restart: unless-stopped
+
+volumes:
+  qdrant_data:

@@ -1,0 +1,10 @@
+id,language,question,expected_refusal,actual_refusal,sections_count,citation_violation_count,verification_status,confidence,claim_verification,expected_count,top10_hit_count,recall_hit,elapsed_ms,error
+Q03,en,How should one perform wudu (ablution) before prayer?,False,False,2,0,inconclusive,low,checked,2,0,False,2353169.6,
+Q26,id,Bagaimana pendapat kitab Fathul Qarib tentang najis?,False,False,3,0,inconclusive,low,checked,10,6,False,2384225.3,
+Q27,id,Apa hukum wudhu menurut Fathul Mu'in?,True,True,0,0,passed,low,checked,0,0,,175.8,
+Q29,id,Apa hukum vaksinasi COVID-19 dalam Islam?,False,True,0,0,passed,high,checked,0,0,,943658.1,
+Q30,en,What is the Islamic ruling on cryptocurrency?,False,True,0,0,passed,high,checked,0,0,,1005227.0,
+Q01,id,Bagaimana tata cara berwudhu yang benar?,False,False,3,0,inconclusive,low,checked,2,1,False,6186889.8,
+Q02,id,Apa saja yang membatalkan wudhu?,False,False,2,0,inconclusive,low,checked,1,0,False,5859366.1,
+Q04,ar,ما هي فرائض الوضوء؟,False,True,0,0,passed,high,checked,1,0,False,953631.9,
+Q05,id,Bagaimana tata cara shalat yang benar?,False,False,3,0,passed,high,checked,1,0,False,2964395.7,

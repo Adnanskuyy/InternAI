@@ -13,7 +13,10 @@ from app.indexing.normalizer import normalize_sources
 pytestmark = pytest.mark.slow
 ROOT = Path("source_truth")
 CONFIG = Path("config/sources.json")
-COLLECTION = "islamic-sources-v2"
+# Dedicated scratch collection: must NEVER collide with a real evaluation
+# collection (the pre-W5 run of this test rebuilt `islamic-sources-v2`, the
+# W5 A/B baseline, in place — see the W8 report's Task 8.4 findings).
+COLLECTION = "islamic-sources-build-test"
 URL = os.getenv("QDRANT_URL", "http://localhost:6333")
 
 
@@ -27,12 +30,18 @@ def _server_up() -> bool:
 
 def test_real_normalize_counts_and_unique_ids():
     docs = list(normalize_sources(load_registry(CONFIG, ROOT)))
-    assert len(docs) == 13513
+    # Corpus truth since the W5 kitab expansion (report
+    # 2026-09-07-week5-kitab-corpus-expansion): 6,236 merged Quran + 7,277
+    # Bukhari + 890 kitab pages (Fathul Qorib 379, Fiqih Empat Mazhab 511,
+    # empty pages skipped) = 14,403 — the W2-era 13,513 is pre-kitab.
+    assert len(docs) == 14403
     ids = [d.source_id for d in docs]
-    assert len(set(ids)) == 13513
+    assert len(set(ids)) == 14403
     quran = [d for d in docs if d.source_type == "quran"]
     assert len(quran) == 6236
     assert all(d.indonesian and d.english for d in quran)
+    kitab = [d for d in docs if d.source_type == "kitab"]
+    assert len(kitab) == 890
 
 
 def test_real_encoders_smoke():
@@ -49,10 +58,13 @@ def test_real_build_to_server():
     client = QdrantClient(url=URL)
     stats = index_documents(client, COLLECTION, normalize_sources(load_registry(CONFIG, ROOT)),
                             STDense(), FastembedBM25(), batch_size=256)
-    assert stats.points == 13513
-    assert all(v == 13513 for v in stats.dense_counts.values())
-    assert all(v == 13513 for v in stats.sparse_counts.values())
-    assert validate_index(client, COLLECTION, expected_points=13513)
+    # 14,403 total points; kitab pages carry no Arabic text, so the ar
+    # vectors stay at the pre-kitab 13,513 (quran + hadith only) while
+    # id/en cover every document (W5 kitab-expansion report).
+    assert stats.points == 14403
+    assert stats.dense_counts == {"dense_ar": 13513, "dense_id": 14403, "dense_en": 14403}
+    assert stats.sparse_counts == {"sparse_ar": 13513, "sparse_id": 14403, "sparse_en": 14403}
+    assert validate_index(client, COLLECTION, expected_points=14403)
     point = client.retrieve(COLLECTION, ids=[point_id("quran:2:183")],
                             with_payload=True, with_vectors=False)[0]
     assert point.payload["indonesian"] and point.payload["english"]

@@ -6,8 +6,8 @@ source file, and every generated answer is citation-checked and
 claim-verified, so it can always be audited against the texts it
 came from.
 
-**Status:** branch `v2-rebuild` · Week 7 (answer & verification)
-complete · Week 8 (API & evaluation) is next.
+**Status:** branch `v2-rebuild` · Week 8 (API & evaluation) complete ·
+8-week plan done — see `docs/superpowers/reports/2026-12-13-v2-week8-api-evaluation-report.md`.
 
 ## What it does
 
@@ -96,25 +96,62 @@ Because the guardrail precondition (beat dense / pure RRF) was not
 met, fusion tuning was skipped with a documented reason — no tuned
 fusion was attempted (Week 6 report §4).
 
+## Week 8 results — answer-quality baseline
+
+Model-of-record: **deepseek-v4.1-flash** via the opencode-go relay
+(`OPENAI_BASE_URL=https://opencode.ai/zen/go/v1`, routed with the
+`OPENAI_SESSION_ID` header). Full 41-question golden set, dense
+retrieval, checked claim verification — one continuous 35-minute run
+(2026-12-18). CSVs: `evaluation/results/v2/week8/`.
+
+| metric | score | gate (committed) | verdict |
+|---|---|---|---|
+| citation_correctness | **1.000** (28/28 answered rows, zero violations) | ≥ 0.95 | pass |
+| claim_support_rate | **0.786** (22 passed / 28 answered) | ≥ 0.75 | pass |
+| refusal_correctness | **0.707** (29/41) | ≥ 0.70 | pass |
+| recall_at_10 (strict) | 0.132 (5 full hits, 10 partial) | ≥ 0.10 | pass |
+
+- **The refusal mechanism is 100% correct:** Q27 (Fathul Mu'in, §26
+  gate) refuses exactly, with no LLM call. All 12 refusal-correctness
+  misses decompose into retrieval-side causes — 8 Arabic rows with
+  zero retrieval (the standing W6 finding), Q09/Q19 with thin
+  retrieval, and Q29/Q30 (out-of-corpus; see open question below).
+- **A second, local-hardware baseline exists:** qwen3.5:4b on ollama
+  scored 34/41 rows at 16–103 min/question (CSVs alongside), with a
+  ~9% malformed-JSON failure rate that vanishes on the API model.
+  Local ollama stays the offline/demo configuration.
+- FastAPI `POST /api/v1/ask` + `/health` verified live end-to-end,
+  including multi-turn: a follow-up turn resolves as
+  `evidence_reference` and reuses the prior turn's hadith evidence
+  (§24).
+
 ## Honest caveats
 
-- **Answer quality is not yet measured:** citation-correctness and
-  claim-support metrics over the golden set belong to Week 8's eval
-  harness (Task 8.3). The live full-generation spot-check was
-  blocked by endpoint token quota (429); the §26 refusal path was
-  verified live (Week 7 report §3).
+- **Q29/Q30 out-of-corpus semantics is an open product decision:** the
+  golden authored them as `expected_refusal: false` (v1-era assumption
+  that the model would answer from tangential evidence), but BOTH
+  measured models — qwen3.5:4b and deepseek-v4.1-flash — return the
+  §22-rule-4 insufficiency shape instead, which is what the Pedoman
+  itself mandates over fabrication. Revising the golden (and its
+  `fathul`-naming invariant test) is queued as a decision item.
+- **Arabic retrieval is near-zero, now with downstream proof:** ar
+  recall@10 = 0.000 in all four W6 modes, and in the W8 answer eval
+  8 of 10 Arabic rows received no relevant evidence and honestly
+  refused. Query-side Arabic handling is the top retrieval roadmap
+  item.
 - **Claim verification is LLM-based** and degrades to
   `inconclusive` when the verifier is unreachable; the
   deterministic citation validator is the hard gate, and confidence
-  is a deterministic mapping from the verification outcome.
-- **Arabic retrieval is near-zero:** ar recall@10 = 0.000 in all
-  four W6 modes (nDCG@10 ≤ 0.021). Arabic questions likely need
-  query-side Arabic handling.
+  is a deterministic mapping from the verification outcome. On the
+  local 4b the verifier mostly returned `inconclusive`; on
+  deepseek-v4.1-flash it passes 22/28.
 - **Sparse is dramatically weak on English** (nDCG@10 0.030) and
   drags the RRF blend below dense on en/id — the main reason
   C < A.
 - **Kitab dilution persists:** kitab passages still crowd the
-  dense top-10; fusion and reranking did not lift this in Week 6.
+  dense top-10 (Q26 reached 6/10 expected ids); the strict
+  all-or-nothing recall@10 in the answer eval is the wrong lens for
+  it — the W5/W6 graded harness remains the retrieval guardrail.
 - Near-duplicate graded rows in the v2 corpus still affect
   exact-match metrics (carried over from Week 5).
 

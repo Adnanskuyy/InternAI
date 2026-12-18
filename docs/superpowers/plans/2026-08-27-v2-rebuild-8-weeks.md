@@ -129,12 +129,12 @@ per §6.
 
 **Deliverable:** FastAPI multi-turn API, full metrics suite, regression tests, Docker packaging.
 
-- [ ] Task 8.1: FastAPI `POST /api/v1/ask` (conversation_id, question, options.sources) + `/health` (§25).
-- [ ] Task 8.2: Multi-turn test through the API (retrieval re-run per turn).
-- [ ] Task 8.3: Answer-quality eval harness — citation correctness, claim support rate, refusal correctness, recall@10, per-question + summary CSV, committed gates.
-- [ ] Task 8.4: Regression suite (`uv run pytest` fast + slow markers).
-- [ ] Task 8.5: Dockerfile + docker-compose.yml (qdrant + api).
-- [ ] Task 8.6: Final 8-week report + v2 findings / next-iteration roadmap.
+- [x] Task 8.1: FastAPI `POST /api/v1/ask` (conversation_id, question, options.sources) + `/health` (§25). (commits `159eec3`, `a915a72`; live-verified on deepseek-v4.1-flash 2026-12-18: /health 200, 422 validation, LLM-path 200)
+- [x] Task 8.2: Multi-turn test through the API (retrieval re-run per turn). (live: turn 2 resolved as `evidence_reference`/`hadis`, reused turn 1's hadith evidence ids; store record `data/conversations/w8-smoke-multi.json`)
+- [x] Task 8.3: Answer-quality eval harness — citation correctness, claim support rate, refusal correctness, recall@10, per-question + summary CSV, committed gates. (full 41-row baseline on deepseek-v4.1-flash, 35 min; gates committed from measurements `faba5c9`)
+- [x] Task 8.4: Regression suite (`uv run pytest` fast + slow markers). (fast 456 passed offline; slow 12/12 against live Qdrant; stale pre-kitab expectations fixed `a6ed725`)
+- [x] Task 8.5: Dockerfile + docker-compose.yml (qdrant + api). (`docker compose config` validated; image build documented-skip: multi-GB torch cu128 pull)
+- [x] Task 8.6: Final 8-week report + v2 findings / next-iteration roadmap. (`2026-12-13-v2-week8-api-evaluation-report.md`)
 
 ---
 

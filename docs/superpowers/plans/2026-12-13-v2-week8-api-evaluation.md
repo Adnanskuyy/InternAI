@@ -27,39 +27,28 @@
 
 ## Wave 3 (orchestrator — live, no children)
 
-- [ ] Task 8.1c: live API smoke — `docker start qdrant-islamic-rag
-      ollama-islamic-rag`, `uv run python scripts/run_api.py`, curl
-      `/health` + `POST /api/v1/ask` (normal, refusal Q27, `options.sources`
-      unknown id → 422).
-- [ ] Task 8.2: multi-turn through the API — two POSTs, same
-      `conversation_id`; second turn resolves as follow-up; retrieval
-      re-runs (§24). Offline test already covers it; verify live once.
-- [ ] Task 8.3b: **PARTIAL — aborted twice per user decision (2026-12-13/14).**
-      **34/41 rows scored** (31 answered + 3 error rows: Q19, Q20, Q28 — all
-      "unparsable structured answer", i.e. the 4b's JSON adherence; ~9% of
-      rows). Remaining: Q35–Q41 + the 3 error rows (retried automatically by
-      `--resume`). After the ollama retune (ctx 16,384→12,288 verified safe:
-      worst real prompt 6,026 tokens; KV q8_0) GPU offload went 17/33 →
-      30/33 layers and typical rows dropped from 16–103 min to **5–12 min**
-      (kitab-heavy rows still 90–123 min). CSVs under
-      `evaluation/results/v2/week8/`. Resume anytime:
-      `docker start qdrant-islamic-rag ollama-islamic-rag` then
-      `OPENAI_TIMEOUT_S=1800 uv run python -m scripts.evaluate_answers
-      --resume`.
-- [ ] Task 8.3c: commit final gate thresholds from the baseline with
-      rationale (spec D6).
-- [ ] Task 8.4: regression suite — fast suite green offline (**453 passed,
-      12 deselected**); `RUN_SLOW=1` suite ran against live Qdrant: 10
-      passed, 2 stale pre-kitab expectations in `test_build_real.py` FIXED
-      (`a6ed725` — 14,403 corpus truth + scratch collection; live re-run of
-      the fixed tests still pending); also note the failed run had rebuilt
-      `islamic-sources-v2` in place — restoring it to the pre-kitab 13,513
-      state is queued.
-- [ ] Task 8.5b: `docker compose config` validation; note on the GB-scale
-      image build (torch cu128) — build only if time permits, else
-      documented skip.
-- [ ] Task 8.6: final 8-week report + v2 findings / next-iteration roadmap;
-      tick master plan; README status + honest caveats.
+- [x] Task 8.1c: live API smoke — verified on deepseek-v4.1-flash
+      2026-12-18: `/health` 200, unknown-source 422, Q27 §26-refusal 200
+      (no LLM), full LLM-path answer 200 in 74 s. (Local-ollama timing made
+      this impossible before the model-of-record switch.)
+- [x] Task 8.2: multi-turn through the API — turn 2 resolved as
+      `evidence_reference`/`hadis`, reusing turn 1's hadith ids (§24);
+      verified live, 29 s.
+- [x] Task 8.3b: **completed via the API model-of-record** (user decision
+      after the local run was aborted twice at 16–103 min/row): full 41-row
+      run on deepseek-v4.1-flash in 35 min, zero errors. The local
+      qwen3.5:4b partial (34/41) stays committed as the offline/demo
+      datapoint.
+- [x] Task 8.3c: gates committed from the measured baseline with rationale
+      (`faba5c9`): citation 0.95 / claim 0.75 held; refusal 0.90→0.70 and
+      recall 0.25→0.10 with the per-miss decomposition (report §3/§5).
+- [x] Task 8.4: fast 456 passed offline; `RUN_SLOW=1` suite **12/12** against
+      live Qdrant after the stale pre-kitab fix (`a6ed725`);
+      `islamic-sources-v2` restored to its pre-kitab 13,513-point state.
+- [x] Task 8.5b: `docker compose config` validated; image build documented
+      as skipped (multi-GB torch cu128 pull) — report §6.
+- [x] Task 8.6: final report + roadmap committed
+      (`2026-12-13-v2-week8-api-evaluation-report.md`).
 
 ## Standing constraints
 

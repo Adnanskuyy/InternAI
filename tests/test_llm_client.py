@@ -185,3 +185,55 @@ def test_sdk_timeout_env_is_passed_to_the_openai_sdk(monkeypatch):
     assert seen == [
         {"api_key": "sk-test", "base_url": "https://example.test/v1", "timeout": 1800.0}
     ]
+
+
+def test_session_header_env_adds_default_headers(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://go.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "m")
+    monkeypatch.setenv("OPENAI_SESSION_ID", "internai-w8")
+    seen: list[dict] = []
+
+    def factory(**kwargs):
+        seen.append(kwargs)
+        return StubSDK(content="ok")
+
+    monkeypatch.setattr(llm.openai, "OpenAI", factory)
+    client = OpenAICompatibleClient()
+
+    assert client.complete([{"role": "user", "content": "hi"}]) == "ok"
+    assert seen == [
+        {
+            "api_key": "sk-test",
+            "base_url": "https://go.test/v1",
+            "timeout": 600.0,
+            "default_headers": {"x-opencode-session": "internai-w8"},
+        }
+    ]
+
+
+def test_session_header_explicit_argument_overrides_env(monkeypatch):
+    monkeypatch.setenv("OPENAI_SESSION_ID", "from-env")
+    client = OpenAICompatibleClient(session_id="explicit")
+    assert client.session_id == "explicit"
+
+
+def test_no_session_env_keeps_sdk_kwargs_clean(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    monkeypatch.delenv("OPENAI_SESSION_ID", raising=False)
+    seen: list[dict] = []
+
+    def factory(**kwargs):
+        seen.append(kwargs)
+        return StubSDK(content="ok")
+
+    monkeypatch.setattr(llm.openai, "OpenAI", factory)
+    client = OpenAICompatibleClient()
+
+    client.complete([{"role": "user", "content": "hi"}])
+
+    assert seen == [
+        {"api_key": "sk-test", "base_url": "https://example.test/v1", "timeout": 600.0}
+    ]

@@ -1,5 +1,5 @@
 import os
-from typing import Protocol
+from typing import Any, Protocol
 
 import openai
 
@@ -33,7 +33,12 @@ class LLMTransportError(RuntimeError):
 
 
 class OpenAICompatibleClient:
-    """LLMClient over any OpenAI-compatible chat completions endpoint."""
+    """LLMClient over any OpenAI-compatible chat completions endpoint.
+
+    Some relays require a routing header (e.g. the opencode "go" tier rejects
+    requests without ``x-opencode-session`` with a MissingSessionID error);
+    ``OPENAI_SESSION_ID`` wires that without hardcoding any provider.
+    """
 
     def __init__(
         self,
@@ -43,6 +48,7 @@ class OpenAICompatibleClient:
         base_url: str | None = None,
         model: str | None = None,
         timeout_s: float | None = None,
+        session_id: str | None = None,
     ) -> None:
         self.api_key = api_key if api_key is not None else os.environ.get("OPENAI_API_KEY")
         self.base_url = base_url or os.environ.get("OPENAI_BASE_URL") or DEFAULT_BASE_URL
@@ -50,15 +56,21 @@ class OpenAICompatibleClient:
         self.timeout_s = (
             timeout_s if timeout_s is not None else _env_timeout(DEFAULT_TIMEOUT_S)
         )
+        self.session_id = (
+            session_id if session_id is not None else os.environ.get("OPENAI_SESSION_ID")
+        )
         self._client = client
 
     def _sdk(self):
         if self._client is None:
-            self._client = openai.OpenAI(
-                api_key=self.api_key,
-                base_url=self.base_url,
-                timeout=self.timeout_s,
-            )
+            kwargs: dict[str, Any] = {
+                "api_key": self.api_key,
+                "base_url": self.base_url,
+                "timeout": self.timeout_s,
+            }
+            if self.session_id:
+                kwargs["default_headers"] = {"x-opencode-session": self.session_id}
+            self._client = openai.OpenAI(**kwargs)
         return self._client
 
     def complete(

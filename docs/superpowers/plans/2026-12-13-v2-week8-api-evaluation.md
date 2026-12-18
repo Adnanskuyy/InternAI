@@ -34,14 +34,18 @@
 - [ ] Task 8.2: multi-turn through the API — two POSTs, same
       `conversation_id`; second turn resolves as follow-up; retrieval
       re-runs (§24). Offline test already covers it; verify live once.
-- [ ] Task 8.3b: **PARTIAL — parked 2026-12-13 per user decision.** Subset
-      run done (Q01,Q03,Q26,Q27,Q29,Q30) + first full-run rows → **9/41 rows
-      scored** (CSVs committed under `evaluation/results/v2/week8/`). The
-      full run was cancelled: measured cost on `qwen3.5:4b` is 16–103 min per
-      question (2 LLM calls each), projecting 20h+ for 41 rows. Resume
-      anytime with `uv run python -m scripts.evaluate_answers --resume`
-      (+ `OPENAI_TIMEOUT_S=1800`, ollama + Qdrant started); errored/incomplete
-      rows re-run automatically.
+- [ ] Task 8.3b: **PARTIAL — aborted twice per user decision (2026-12-13/14).**
+      **34/41 rows scored** (31 answered + 3 error rows: Q19, Q20, Q28 — all
+      "unparsable structured answer", i.e. the 4b's JSON adherence; ~9% of
+      rows). Remaining: Q35–Q41 + the 3 error rows (retried automatically by
+      `--resume`). After the ollama retune (ctx 16,384→12,288 verified safe:
+      worst real prompt 6,026 tokens; KV q8_0) GPU offload went 17/33 →
+      30/33 layers and typical rows dropped from 16–103 min to **5–12 min**
+      (kitab-heavy rows still 90–123 min). CSVs under
+      `evaluation/results/v2/week8/`. Resume anytime:
+      `docker start qdrant-islamic-rag ollama-islamic-rag` then
+      `OPENAI_TIMEOUT_S=1800 uv run python -m scripts.evaluate_answers
+      --resume`.
 - [ ] Task 8.3c: commit final gate thresholds from the baseline with
       rationale (spec D6).
 - [ ] Task 8.4: regression suite — fast suite green offline (**453 passed,

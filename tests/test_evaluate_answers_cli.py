@@ -278,8 +278,8 @@ def test_gate_lines_printed_with_values(tmp_path):
     assert code == 0
     assert "[gate] PASS citation_correctness: 1.000 >= 0.95" in text
     assert "[gate] PASS claim_support_rate: 1.000 >= 0.75" in text
-    assert "[gate] PASS refusal_correctness: 1.000 >= 0.90" in text
-    assert "[gate] PASS recall_at_10: 1.000 >= 0.25" in text
+    assert "[gate] PASS refusal_correctness: 1.000 >= 0.70" in text
+    assert "[gate] PASS recall_at_10: 1.000 >= 0.10" in text
     assert "FAIL" not in text
 
 
@@ -297,7 +297,7 @@ def test_main_exits_nonzero_when_a_gate_breaches(tmp_path):
     assert code == 1
     assert "[gate] PASS citation_correctness: 1.000 >= 0.95" in text
     assert "[gate] FAIL claim_support_rate: 0.000 < 0.75" in text
-    assert "[gate] PASS refusal_correctness: 1.000 >= 0.90" in text
+    assert "[gate] PASS refusal_correctness: 1.000 >= 0.70" in text
 
 
 def test_no_gate_exits_zero_despite_breach(tmp_path):

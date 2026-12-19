@@ -127,13 +127,13 @@ retrieval, checked claim verification — one continuous 35-minute run
 
 ## Honest caveats
 
-- **Q29/Q30 out-of-corpus semantics is an open product decision:** the
-  golden authored them as `expected_refusal: false` (v1-era assumption
-  that the model would answer from tangential evidence), but BOTH
-  measured models — qwen3.5:4b and deepseek-v4.1-flash — return the
-  §22-rule-4 insufficiency shape instead, which is what the Pedoman
-  itself mandates over fabrication. Revising the golden (and its
-  `fathul`-naming invariant test) is queued as a decision item.
+- **Q29/Q30 out-of-corpus rows stay as-authored (user decision,
+  2026-12-18):** the golden keeps `expected_refusal: false`, so these
+  two rows are permanent, documented misses for refusal_correctness
+  (ceiling 0.951). Context for future readers: both measured models —
+  qwen3.5:4b and deepseek-v4.1-flash — return the §22-rule-4
+  insufficiency shape for these questions, which the Pedoman mandates
+  over fabrication; the v1-era expectation intentionally stands.
 - **Arabic retrieval is near-zero, now with downstream proof:** ar
   recall@10 = 0.000 in all four W6 modes, and in the W8 answer eval
   8 of 10 Arabic rows received no relevant evidence and honestly

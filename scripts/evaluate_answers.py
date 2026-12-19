@@ -110,8 +110,9 @@ METRIC_ORDER = (
 # recall_at_10 0.132. The refusal floor is the answer layer's committed
 # level: the §26/§22 refusal MECHANISM scored 100% (Q27 exact); the 12
 # misses decompose into 10 retrieval-driven rows (8 ar with zero retrieval —
-# the standing W6 finding — plus Q09/Q19 with thin retrieval) and the 2
-# out-of-corpus rows Q29/Q30 (open design decision, see the report).
+# retrieval — the standing W6 finding — plus Q09/Q19 with thin retrieval) and
+# the 2 out-of-corpus rows Q29/Q30 (kept as-authored per user decision
+# 2026-12-18 — permanent documented misses, see the report).
 # recall_at_10 uses the strict all-or-nothing subset definition — the
 # authoritative retrieval guardrail stays the W5/W6 graded nDCG harness.
 COMMITTED = {

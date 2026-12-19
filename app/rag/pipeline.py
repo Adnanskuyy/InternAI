@@ -1,96 +1,134 @@
-from typing import Literal
+"""AnswerPipeline — composes capability gates, generation, and verification.
 
-from pydantic import BaseModel
+Spec: docs/superpowers/specs/2026-12-12-v2-week7-answer-verification-design.md §5.5
+"""
 
-from app.rag.answer import AnswerGenerator, StructuredAnswer
-from app.rag.evidence import Evidence, EvidenceBuilder
-from app.rag.verifier import ClaimVerifier, VerificationReport
-from app.retrieval.retriever import RetrievalHit
+from __future__ import annotations
 
-_DISABLED_SOURCE_KEYWORDS = {
-    "fathul qarib": "Fathul Qarib",
-    "fathul mu'in": "Fathul Mu'in",
-    "fathul": "Fathul Qarib/Fathul Mu'in",
-    "qarib": "Fathul Qarib",
-    "mu'in": "Fathul Mu'in",
-}
+from app.rag.answer import AnswerGenerator
+from app.rag.answer_models import AnswerResult, StructuredAnswer, VerificationReport
+from app.rag.capability import SourceCapabilities
+from app.rag.citation import CitationValidator
+from app.rag.evidence import Evidence
+from app.rag.llm import LLMClient
+from app.rag.verifier import ClaimVerifier
 
+MISSING_SOURCE_TEMPLATE = (
+    "{name} belum tersedia di basis data saat ini; "
+    "jawaban disusun hanya dari sumber yang tersedia."
+)
 
-def _disabled_sources(question: str) -> list[str]:
-    lowered = question.lower()
-    matched: list[str] = []
-    for keyword, name in _DISABLED_SOURCE_KEYWORDS.items():
-        if keyword in lowered and name not in matched:
-            matched.append(name)
-    return matched
+INSUFFICIENCY_MESSAGE = (
+    "Tidak ditemukan dalil pada basis data saat ini untuk pertanyaan tersebut."
+)
 
 
-class AnswerResult(BaseModel):
-    conversation_id: str
-    question: str
-    language: str
-    answer: StructuredAnswer
-    evidences: list[Evidence]
-    confidence: Literal["high", "medium", "low"]
-    limitations: list[str]
-    verification: VerificationReport
+def _refusal_result(
+    *,
+    question: str,
+    evidences: list[Evidence],
+    language: str,
+    conversation_id: str,
+    message: str,
+    limitations: list[str],
+) -> AnswerResult:
+    """A fully populated refusal: nothing was generated, so verification passed."""
+    return AnswerResult(
+        conversation_id=conversation_id,
+        question=question,
+        language=language,
+        answer=StructuredAnswer(summary=message, sections=[], conclusion=message),
+        evidences=list(evidences),
+        confidence="low",
+        limitations=list(limitations),
+        verification=VerificationReport(
+            status="passed",
+            citation_violations=[],
+            unsupported_claims=[],
+        ),
+    )
 
 
 class AnswerPipeline:
     def __init__(
         self,
-        generator: AnswerGenerator,
-        verifier: ClaimVerifier,
+        client: LLMClient,
+        capabilities: SourceCapabilities,
         *,
-        evidence_builder: EvidenceBuilder | None = None,
-    ):
-        self.generator = generator
-        self.verifier = verifier
-        self.evidence_builder = evidence_builder or EvidenceBuilder()
+        generator=None,
+        validator=None,
+        verifier=None,
+    ) -> None:
+        self._capabilities = capabilities
+        self._generator = generator if generator is not None else AnswerGenerator(client)
+        self._validator = validator if validator is not None else CitationValidator()
+        self._verifier = verifier if verifier is not None else ClaimVerifier(client)
 
-    def answer(self, question: str, hits: list[RetrievalHit], *, language: str, conversation_id: str) -> AnswerResult:
-        missing = _disabled_sources(question)
-        if missing:
-            return self._refusal(
-                conversation_id, question, language,
-                [f"Source {', '.join(missing)} belum tersedia pada basis data saat ini."],
+    def answer(
+        self,
+        question: str,
+        evidences: list[Evidence],
+        *,
+        language: str,
+        conversation_id: str,
+    ) -> AnswerResult:
+        decision = self._capabilities.decide(question)
+        if decision.refusal:
+            reason = decision.reason or ""
+            return _refusal_result(
+                question=question,
+                evidences=evidences,
+                language=language,
+                conversation_id=conversation_id,
+                message=reason,
+                limitations=[reason],
             )
-        if not hits:
-            return self._refusal(
-                conversation_id, question, language,
-                ["Tidak ditemukan dalil yang relevan pada basis data saat ini."],
+        limitations = [
+            MISSING_SOURCE_TEMPLATE.format(name=name)
+            for name in decision.missing_sources
+        ]
+
+        if not evidences:
+            return _refusal_result(
+                question=question,
+                evidences=evidences,
+                language=language,
+                conversation_id=conversation_id,
+                message=INSUFFICIENCY_MESSAGE,
+                limitations=[*limitations, INSUFFICIENCY_MESSAGE],
             )
-        evidence = self.evidence_builder.build(hits)
-        answer = self.generator.generate(question, evidence, language=language)
-        verification = self.verifier.verify(question, evidence, answer)
-        limitations: list[str] = []
-        confidence: Literal["high", "medium", "low"] = "high"
-        if verification.status != "passed":
+
+        answer = self._generator.generate(question, list(evidences), language=language)
+        citation_violations = self._validator.validate(answer, list(evidences))
+        verdict, unsupported_claims = self._verifier.verify(
+            question, list(evidences), answer
+        )
+        if citation_violations or unsupported_claims:
+            status = "failed"
+        elif verdict == "inconclusive":
+            status = "inconclusive"
+        else:
+            status = "passed"
+        if status in ("failed", "inconclusive"):
             confidence = "low"
-            if verification.citation_violations:
-                limitations.append("Verifikasi citation gagal: " + "; ".join(verification.citation_violations))
-            if verification.unsupported_claims:
-                limitations.append("Verifikasi klaim gagal: " + "; ".join(verification.unsupported_claims))
+        elif verdict == "uncertain":
+            confidence = "medium"
+        else:
+            confidence = "high"
+        if status == "failed":
+            limitations.extend(citation_violations)
+            limitations.extend(unsupported_claims)
         return AnswerResult(
             conversation_id=conversation_id,
             question=question,
             language=language,
             answer=answer,
-            evidences=evidence,
+            evidences=list(evidences),
             confidence=confidence,
             limitations=limitations,
-            verification=verification,
-        )
-
-    @staticmethod
-    def _refusal(conversation_id: str, question: str, language: str, limitations: list[str]) -> AnswerResult:
-        return AnswerResult(
-            conversation_id=conversation_id,
-            question=question,
-            language=language,
-            answer=StructuredAnswer(summary="", sections=[], conclusion=""),
-            evidences=[],
-            confidence="low",
-            limitations=limitations,
-            verification=VerificationReport(status="passed", citation_violations=[], unsupported_claims=[]),
+            verification=VerificationReport(
+                status=status,
+                citation_violations=citation_violations,
+                unsupported_claims=unsupported_claims,
+            ),
         )

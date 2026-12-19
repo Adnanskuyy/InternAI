@@ -1,43 +1,50 @@
-from pydantic import BaseModel
+from dataclasses import dataclass, field
 
-from app.retrieval.retriever import RetrievalHit
+from app.retrieval.base import RetrievalHit
 
 
-class Evidence(BaseModel):
+@dataclass
+class Evidence:
     evidence_id: str
     source_id: str
     source_type: str
     source_name: str
     reference: str
     arabic: str
-    indonesian: str | None
-    english: str | None
+    indonesian: str
     score: float
-    raw_locator: dict
+    raw_locator: dict = field(default_factory=dict)
+
+    def has_raw_file(self) -> bool:
+        if "file" in self.raw_locator:
+            return bool(self.raw_locator["file"])
+        return any(
+            isinstance(entry, dict) and entry.get("file")
+            for entry in self.raw_locator.get("items", [])
+        )
 
 
-class EvidenceBuilder:
-    def build(self, hits: list[RetrievalHit], *, max_evidence: int = 8) -> list[Evidence]:
-        seen: set[str] = set()
-        out: list[Evidence] = []
-        for hit in hits:
-            if hit.source_id in seen:
-                continue
-            seen.add(hit.source_id)
-            out.append(
-                Evidence(
-                    evidence_id=f"EV-{len(out) + 1:03d}",
-                    source_id=hit.source_id,
-                    source_type=hit.source_type,
-                    source_name=hit.source_name,
-                    reference=hit.reference,
-                    arabic=hit.arabic,
-                    indonesian=hit.indonesian,
-                    english=hit.english,
-                    score=hit.score,
-                    raw_locator=hit.raw_locator,
-                )
-            )
-            if len(out) >= max_evidence:
-                break
-        return out
+def _normalize_raw_locator(value) -> dict:
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, list):
+        return {"items": [entry for entry in value if isinstance(entry, dict)]}
+    return {}
+
+
+def build_evidences(hits: list[RetrievalHit], *, limit: int = 10) -> list[Evidence]:
+    out: list[Evidence] = []
+    for hit in hits[:limit]:
+        payload = hit.payload or {}
+        out.append(Evidence(
+            evidence_id=f"EV-{len(out) + 1:03d}",
+            source_id=payload.get("source_id", hit.source_id),
+            source_type=payload.get("source_type", ""),
+            source_name=payload.get("source_name", ""),
+            reference=payload.get("reference", ""),
+            arabic=payload.get("arabic", ""),
+            indonesian=payload.get("indonesian") or payload.get("english") or "",
+            score=hit.score,
+            raw_locator=_normalize_raw_locator(payload.get("raw_locator")),
+        ))
+    return out

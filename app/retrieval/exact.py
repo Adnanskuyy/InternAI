@@ -1,109 +1,117 @@
 import re
-import unicodedata
-from collections.abc import Iterable
+import logging
 from dataclasses import dataclass
 
-_QURAN_QS_RE = re.compile(r"\bq\.?\s*s\.?\s*(\d{1,3})\s*(?::|\.|ayat\s+)\s*(\d{1,3})\b", re.I)
-_QURAN_SURAH_NUM_RE = re.compile(r"\bsura[th]?\s+(\d{1,3})\s+ayat\s+(\d{1,3})\b", re.I)
-_BUKHARI_PREFIX_RE = re.compile(r"\b(?:hr\.?|hadis|hadits|hadith|shahih|sahih)\s+(?:al-?\s*)?bu[hk]hari\s+(\d{1,4})\b(?![a-z])", re.I)
-_BUKHARI_BARE_RE = re.compile(r"\bbu[hk]hari\s+(\d{1,4})\b(?![a-z])", re.I)
-_VERSE_AFTER_ALIAS_RE = re.compile(r"\s*(?:ayat\s+)?(\d{1,3})\b")
+from app.adapters.registry import ResolvedSource
+
+logger = logging.getLogger(__name__)
+
+KIND_QURAN_NUMERIC = "quran_numeric"
+KIND_QURAN_NAME = "quran_surah_name"
+KIND_BUKHARI = "bukhari_primary"
+
+# QS 2:183 / QS. 2:183 / QS 2.183 / Q.S 2:183
+_NUMERIC_RE = re.compile(r"\bQ\.?\s*S\.?\s*(\d{1,3})\s*[:.]\s*(\d{1,3})\b", re.I)
+# QS 2 ayat 183 / Surah 2 ayat 183
+_NUMERIC_AYAT_RE = re.compile(
+    r"\b(?:Q\.?\s*S\.?|Surah)\s+(\d{1,3})\s+ayat\s+(\d{1,3})\b", re.I
+)
+# HR Bukhari 5 / Hadis Bukhari 5 / Bukhari 690b  (matching is case-insensitive,
+# so the suffix may arrive upper- or lowercase; the captured suffix is lowercased
+# after matching and is used as a string key — never integer-parse it)
+_BUKHARI_RE = re.compile(r"\b(?:HR\s+|Hadis\s+)?Bukhari\s+(\d{1,4}[a-z]?)\b", re.I)
+# Al-Baqarah 183 / Surah Al-Baqarah ayat 183 — name must hit the alias map
+_NAME_RE = re.compile(r"^(?:Surah\s+)?(.+?)\s+(?:ayat\s+)?(\d{1,3})\s*$", re.I)
 
 
-@dataclass(frozen=True)
-class ExactMatch:
-    kind: str
-    source_id: str | None = None
-    reference_number: str | None = None
-    matched_text: str = ""
+def _normalize_name(name: str) -> str:
+    # Canonical separator is "-" so the alias map keys are the familiar
+    # "al-baqarah" form while "Al Baqarah"/"Al-Baqarah" queries both hit.
+    return re.sub(r"[\s\-]+", "-", name.strip().lower())
 
 
-def normalize_alias(text: str) -> str:
-    decomposed = unicodedata.normalize("NFD", text)
-    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    lowered = stripped.lower().replace("-", " ").replace("'", "")
-    return " ".join(lowered.split())
-
-
-def build_surah_alias_map(metadata_iter: Iterable[dict]) -> dict[str, tuple[int, bool]]:
-    alias_map: dict[str, tuple[int, bool]] = {}
-    for md in metadata_iter:
-        surah_id = md.get("surah_id")
-        if not isinstance(surah_id, int):
+def build_surah_aliases_from_pairs(pairs) -> dict[str, int]:
+    aliases: dict[str, int | None] = {}
+    for name, surah_id in pairs:
+        key = _normalize_name(name)
+        if key in aliases and aliases[key] != surah_id:
+            # Real corpora share translation names across surahs (e.g. the
+            # Indonesian "Bukit" covers both 15 Al-Hijr and 52 At-Tur). A name
+            # mapping to several surahs is ambiguous and is excluded entirely:
+            # exact resolution must never guess between conflicting ids.
+            aliases[key] = None
             continue
-        for key, is_translation in (("surah_name", False), ("surah_name_ar", False), ("surah_translation", True)):
-            name = md.get(key)
-            if not name:
+        aliases.setdefault(key, surah_id)
+    dropped = sorted(k for k, v in aliases.items() if v is None)
+    if dropped:
+        logger.warning("surah aliases dropped (ambiguous, never guessed): %s", dropped)
+    return {k: v for k, v in aliases.items() if v is not None}
+
+
+def build_surah_aliases(resolved: list[ResolvedSource]) -> dict[str, int]:
+    pairs = []
+    for source in resolved:
+        for doc in source.adapter.iter_documents(source.path):
+            if doc.source_type != "quran":
                 continue
-            alias = normalize_alias(str(name))
-            if alias:
-                alias_map.setdefault(alias, (surah_id, is_translation))
-    return alias_map
+            meta = doc.metadata
+            for field in ("surah_name", "surah_translation", "surah_name_ar"):
+                value = meta.get(field)
+                if isinstance(value, str) and value.strip():
+                    pairs.append((value, meta["surah_id"]))
+    return build_surah_aliases_from_pairs(pairs)
+
+
+def build_bukhari_primary(resolved: list[ResolvedSource]) -> dict[str, list[str]]:
+    by_ref: dict[str, list[str]] = {}
+    for source in resolved:
+        for doc in source.adapter.iter_documents(source.path):
+            primary = doc.metadata.get("primary_reference")
+            if isinstance(primary, str) and primary.strip():
+                by_ref.setdefault(primary, []).append(doc.source_id)
+    return {ref: sorted(ids) for ref, ids in by_ref.items()}
+
+
+@dataclass
+class ExactMatch:
+    source_id: str
+    matched_text: str
+    kind: str
 
 
 class ExactDetector:
-    def __init__(self, alias_map: dict[str, tuple[int, bool]] | None = None):
-        self.alias_map = dict(alias_map or {})
-
-    @classmethod
-    def from_index(cls, client, collection: str) -> "ExactDetector":
-        from qdrant_client import models
-
-        metadata: list[dict] = []
-        offset = None
-        while True:
-            page, offset = client.scroll(
-                collection_name=collection,
-                limit=1000,
-                offset=offset,
-                with_vectors=False,
-                with_payload=["metadata"],
-                scroll_filter=models.Filter(
-                    must=[models.FieldCondition(key="source_type", match=models.MatchValue(value="quran"))]
-                ),
-            )
-            metadata.extend(p.payload.get("metadata") or {} for p in page)
-            if offset is None:
-                break
-        return cls(build_surah_alias_map(metadata))
+    def __init__(
+        self,
+        surah_aliases: dict[str, int],
+        bukhari_primary: dict[str, list[str]],
+    ):
+        self._aliases = {_normalize_name(k): v for k, v in surah_aliases.items()}
+        self._bukhari = bukhari_primary
 
     def detect(self, query: str) -> list[ExactMatch]:
-        norm = normalize_alias(query)
         matches: list[ExactMatch] = []
-        if not norm:
-            return matches
+        numeric = [
+            ExactMatch(f"quran:{int(s)}:{int(v)}", m.group(0), KIND_QURAN_NUMERIC)
+            for m in _NUMERIC_RE.finditer(query)
+            for s, v in [m.groups()]
+        ]
+        numeric += [
+            ExactMatch(f"quran:{int(s)}:{int(v)}", m.group(0), KIND_QURAN_NUMERIC)
+            for m in _NUMERIC_AYAT_RE.finditer(query)
+            for s, v in [m.groups()]
+        ]
+        matches.extend(numeric)
 
-        for m in _QURAN_QS_RE.finditer(norm):
-            matches.append(ExactMatch(kind="quran", source_id=f"quran:{m.group(1)}:{m.group(2)}", matched_text=m.group(0)))
-        for m in _QURAN_SURAH_NUM_RE.finditer(norm):
-            matches.append(ExactMatch(kind="quran", source_id=f"quran:{m.group(1)}:{m.group(2)}", matched_text=m.group(0)))
+        for m in _BUKHARI_RE.finditer(query):
+            ref = m.group(1).lower()
+            for sid in self._bukhari.get(ref, []):
+                matches.append(ExactMatch(sid, m.group(0), KIND_BUKHARI))
 
-        for alias, (surah_id, is_translation) in sorted(self.alias_map.items(), key=lambda kv: len(kv[0]), reverse=True):
-            pos = norm.find(alias)
-            while pos != -1:
-                start_ok = pos == 0 or not norm[pos - 1].isalnum()
-                end = pos + len(alias)
-                end_ok = end == len(norm) or not norm[end].isalnum()
-                if start_ok and end_ok:
-                    m = _VERSE_AFTER_ALIAS_RE.match(norm[end:])
-                    if m:
-                        before = norm[max(0, pos - 7) : pos].rstrip()
-                        has_ayat = "ayat" in norm[end : end + m.end()].lower()
-                        if not is_translation or before.endswith(("surah", "surat")) or has_ayat:
-                            matched = norm[pos : end + m.end()].strip()
-                            matches.append(ExactMatch(kind="quran", source_id=f"quran:{surah_id}:{m.group(1)}", matched_text=matched))
-                pos = norm.find(alias, pos + 1)
-
-        for m in _BUKHARI_PREFIX_RE.finditer(norm):
-            matches.append(ExactMatch(kind="bukhari", reference_number=m.group(1), matched_text=m.group(0)))
-        for m in _BUKHARI_BARE_RE.finditer(norm):
-            matches.append(ExactMatch(kind="bukhari", reference_number=m.group(1), matched_text=m.group(0)))
-
-        seen: set[tuple] = set()
-        unique: list[ExactMatch] = []
-        for match in matches:
-            key = (match.kind, match.source_id, match.reference_number)
-            if key not in seen:
-                seen.add(key)
-                unique.append(match)
-        return unique
+        if not numeric:  # name matching only when no numeric reference present
+            for m in _NAME_RE.finditer(query):
+                surah = self._aliases.get(_normalize_name(m.group(1)))
+                if surah is not None:
+                    matches.append(
+                        ExactMatch(f"quran:{surah}:{int(m.group(2))}", m.group(0), KIND_QURAN_NAME)
+                    )
+        return matches

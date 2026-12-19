@@ -1,89 +1,134 @@
-from app.retrieval.exact import ExactDetector, ExactMatch, build_surah_alias_map, normalize_alias
+import json
+import logging
+from pathlib import Path
 
-ALIAS_METADATA = [
-    {"surah_id": 2, "surah_name": "Al-Baqarah", "surah_name_ar": "الْبَقَرَةِ", "surah_translation": "Sapi Betina"},
-    {"surah_id": 5, "surah_name": "Al-Ma'idah", "surah_name_ar": "الْمَائِدَةِ", "surah_translation": "Hidangan"},
-]
+from app.adapters.registry import load_registry
+from app.retrieval.exact import (
+    ExactDetector,
+    build_bukhari_primary,
+    build_surah_aliases,
+    build_surah_aliases_from_pairs,
+)
 
-
-def _detector() -> ExactDetector:
-    return ExactDetector(build_surah_alias_map(ALIAS_METADATA))
-
-
-def test_normalize_alias():
-    assert normalize_alias("Al-Baqarah") == "al baqarah"
-    assert normalize_alias("الْبَقَرَةِ") == "البقرة"
-    assert normalize_alias("  Sapi   Betina ") == "sapi betina"
+ROOT = Path("tests/fixtures/source_truth")
 
 
-def test_alias_map_keys():
-    alias_map = build_surah_alias_map(ALIAS_METADATA)
-    assert alias_map["al baqarah"] == (2, False)
-    assert alias_map["البقرة"] == (2, False)
-    assert alias_map["sapi betina"] == (2, True)
-    assert alias_map["al maidah"] == (5, False)
+def _resolved(tmp_path):
+    cfg = {"sources": [
+        {"id": "quran_id", "type": "quran", "adapter": "QuranAdapter",
+         "path": "quran-fixture-id.json", "language": "id", "enabled": True},
+        {"id": "bukhari", "type": "hadith", "adapter": "BukhariAdapter",
+         "path_glob": "hadist/bukhari/bukhari_*.json", "enabled": True},
+    ]}
+    p = tmp_path / "sources.json"
+    p.write_text(json.dumps(cfg), encoding="utf-8")
+    return load_registry(p, ROOT)
 
 
-def test_qs_numeric_patterns():
-    detector = _detector()
-    for query in ("QS 2:183", "Q.S. 2:183", "qs. 2.183"):
-        matches = detector.detect(f"Apa isi {query}?")
-        assert any(m.kind == "quran" and m.source_id == "quran:2:183" for m in matches), query
+def _detector(tmp_path):
+    resolved = _resolved(tmp_path)
+    return ExactDetector(build_surah_aliases(resolved), build_bukhari_primary(resolved))
 
 
-def test_surah_number_ayat_pattern():
-    for query in ("Surah 5 ayat 6", "Surat 5 ayat 6"):
-        matches = _detector().detect(f"Baca {query}")
-        assert any(m.kind == "quran" and m.source_id == "quran:5:6" for m in matches), query
+def _ids(matches):
+    return [m.source_id for m in matches]
 
 
-def test_surah_name_patterns():
-    detector = _detector()
-    assert any(m.source_id == "quran:2:183" and m.matched_text == "al baqarah 183"
-               for m in detector.detect("Lihat Al-Baqarah 183"))
-    assert any(m.source_id == "quran:2:183" and m.matched_text == "al baqarah 183"
-               for m in detector.detect("Surah Al-Baqarah 183"))
-    assert any(m.source_id == "quran:2:183" and m.matched_text == "al baqarah ayat 183"
-               for m in detector.detect("al baqarah ayat 183"))
-    assert any(m.source_id == "quran:2:183" and m.matched_text == "البقرة 183"
-               for m in detector.detect("ما معنى البقرة 183؟"))
+def test_numeric_patterns(tmp_path):
+    det = _detector(tmp_path)
+    for q in ("QS 2:183", "QS. 2:183", "QS 2 ayat 183", "Surah 2 ayat 183"):
+        assert _ids(det.detect(q)) == ["quran:2:183"], q
 
 
-def test_translation_alias_requires_surah_or_ayat():
-    detector = _detector()
-    assert any(m.source_id == "quran:2:183" for m in detector.detect("Surah Sapi Betina 183"))
-    assert any(m.source_id == "quran:2:183" for m in detector.detect("sapi betina ayat 183"))
-    assert detector.detect("hidangan 3 menu") == []
+def test_surah_name_patterns(tmp_path):
+    det = _detector(tmp_path)
+    for q in ("Al-Baqarah 183", "Al Baqarah ayat 183", "Surah Al-Baqarah 183",
+              "sapi 183"):
+        assert _ids(det.detect(q)) == ["quran:2:183"], q
 
 
-def test_bukhari_patterns():
-    for query in ("HR Bukhari 5", "Hadis Bukhari 5", "Hadits Bukhari 5", "Shahih Bukhari 5", "Bukhari 5"):
-        matches = _detector().detect(f"Apa isi {query}?")
-        assert any(m.kind == "bukhari" and m.reference_number == "5" for m in matches), query
+def test_surah_arabic_name(tmp_path):
+    # Fixture artifact: tests/fixtures store the Arabic surah name reversed
+    # ("ةرقبلا"); the real archive stores it correctly ("البقرة", verified
+    # 2026-09-02). Assert against the fixture's stored form so the alias path
+    # is exercised; real-corpus correctness is checked in test_retrieval_real.
+    det = _detector(tmp_path)
+    assert _ids(det.detect("ةرقبلا 183")) == ["quran:2:183"]
 
 
-def test_suffix_safe_bukhari():
-    assert _detector().detect("Bukhari 690b") == []
+def test_bukhari_primary_and_suffix_safety(tmp_path):
+    det = _detector(tmp_path)
+    # Fixture book-1 rows: primary "1" (row-1) and "690b" (row-2) — the adapter
+    # derives source_id from the FILE number, so the suffix probe resolves to
+    # book-1, not to the in-book "Book 89" string.
+    assert _ids(det.detect("HR Bukhari 5")) == []  # fixture has no primary "5"
+    assert _ids(det.detect("Bukhari 1")) == ["bukhari:book-1:row-1"]
+    assert _ids(det.detect("Hadis Bukhari 1")) == ["bukhari:book-1:row-1"]
+    assert _ids(det.detect("Bukhari 690b")) == ["bukhari:book-1:row-2"]
+    assert _ids(det.detect("Bukhari 690")) == []  # "690" alone must not match "690b"
+    assert _ids(det.detect("Bukhari 690B")) == ["bukhari:book-1:row-2"]
 
 
-def test_suffix_safe_quran_verse():
-    detector = _detector()
-    assert detector.detect("Al-Baqarah 1834") == []
-    assert detector.detect("Al-Baqarah ayat 1834") == []
-    assert any(m.source_id == "quran:2:183" for m in detector.detect("Al-Baqarah 183"))
+def test_out_of_range_reference_detected_then_dropped_by_validation(tmp_path):
+    det = _detector(tmp_path)
+    # Detection is pure string->source_id mapping; it cannot know verse totals.
+    # Existence filtering is the retriever's job (Task 7, client.retrieve).
+    assert _ids(det.detect("QS 2:999")) == ["quran:2:999"]
 
 
-def test_qs_ayat_pattern():
-    matches = _detector().detect("QS 2 ayat 183")
-    assert any(m.kind == "quran" and m.source_id == "quran:2:183" for m in matches)
+def test_ambiguous_and_garbage_ignored(tmp_path):
+    det = _detector(tmp_path)
+    assert det.detect("Bukhari") == []
+    assert det.detect("no references here at all") == []
 
 
-def test_no_number_no_match():
-    assert _detector().detect("apa hukum Bukhari") == []
-    assert _detector().detect("") == []
-    assert _detector().detect("QS 2") == []
+def test_mixed_query_returns_both_kinds(tmp_path):
+    det = _detector(tmp_path)
+    kinds = {m.kind for m in det.detect("QS 2:183 dan HR Bukhari 1")}
+    assert kinds == {"quran_numeric", "bukhari_primary"}
 
 
-def test_out_of_range_quran_still_detected():
-    matches = _detector().detect("QS 999:1")
-    assert any(m.kind == "quran" and m.source_id == "quran:999:1" for m in matches)
+def test_ambiguous_alias_excluded(tmp_path):
+    resolved = _resolved(tmp_path)
+    # Real corpus (2026-09-02): the Indonesian translation names both surah 15
+    # (Al-Hijr) and surah 52 (At-Tur) "Bukit". A name mapping to several surahs
+    # is ambiguous and must be excluded -- exact resolution never guesses.
+    aliases = build_surah_aliases_from_pairs([("Sapi", 2), ("Sapi", 3), ("Sapi", 2)])
+    assert "sapi" not in aliases
+    # unique fixture names stay resolvable:
+    aliases = build_surah_aliases(resolved)
+    assert aliases["al-baqarah"] == 2 and aliases["sapi"] == 2
+
+
+def test_build_bukhari_primary_shape(tmp_path):
+    resolved = _resolved(tmp_path)
+    primary = build_bukhari_primary(resolved)
+    assert primary["1"] == ["bukhari:book-1:row-1"]
+    assert primary["690b"] == ["bukhari:book-1:row-2"]
+
+
+def test_build_surah_aliases_fixture_values(tmp_path):
+    aliases = build_surah_aliases(_resolved(tmp_path))
+    assert aliases["al-baqarah"] == 2 and aliases["sapi"] == 2
+    assert aliases["ةرقبلا"] == 2  # fixture stores the Arabic name reversed; see note above
+
+
+def test_leading_zero_references_canonicalized(tmp_path):
+    det = _detector(tmp_path)
+    assert _ids(det.detect("QS 02:183")) == ["quran:2:183"]
+    assert _ids(det.detect("QS. 02:183")) == ["quran:2:183"]
+    assert _ids(det.detect("Surah 02 ayat 083")) == ["quran:2:83"]
+    assert _ids(det.detect("Al-Baqarah 083")) == ["quran:2:83"]
+
+
+def test_ambiguous_alias_build_warns(caplog):
+    with caplog.at_level(logging.WARNING, logger="app.retrieval.exact"):
+        build_surah_aliases_from_pairs([("Sapi", 2), ("Sapi", 3), ("Sapi", 2)])
+    assert any("sapi" in r.message and "dropped" in r.message for r in caplog.records)
+
+
+def test_ambiguous_name_does_not_resolve(tmp_path):
+    resolved = _resolved(tmp_path)
+    aliases = build_surah_aliases_from_pairs([("Bukit", 15), ("Bukit", 52), ("Sapi", 2)])
+    det = ExactDetector(aliases, build_bukhari_primary(resolved))
+    assert det.detect("Bukit 15") == []  # ambiguous: falls through to semantic retrieval

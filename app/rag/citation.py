@@ -1,27 +1,26 @@
-from pydantic import BaseModel
+"""Deterministic citation validation for structured answers.
 
-from app.rag.answer import StructuredAnswer
+Pure, offline code: every citation must point at an evidence in the pack, and
+every section must cite at least one evidence. No LLM, no network.
+"""
+
+from app.rag.answer_models import StructuredAnswer
 from app.rag.evidence import Evidence
-
-_SOURCE_ID_PREFIXES = ("quran:", "bukhari:", "kitab:")
-
-
-class CitationReport(BaseModel):
-    violations: list[str]
 
 
 class CitationValidator:
-    def validate(self, answer: StructuredAnswer, evidence: list[Evidence]) -> CitationReport:
-        by_id = {e.evidence_id: e for e in evidence}
+    """Validates an answer's citations against the evidence pack it was built from."""
+
+    def validate(self, answer: StructuredAnswer, evidences: list[Evidence]) -> list[str]:
+        known_ids = {evidence.evidence_id for evidence in evidences}
         violations: list[str] = []
-        for i, section in enumerate(answer.sections, start=1):
-            for cited in section.evidence_ids:
-                if cited in by_id:
-                    continue
-                if cited.startswith(_SOURCE_ID_PREFIXES):
+        for position, section in enumerate(answer.sections, start=1):
+            if not section.evidence_ids:
+                violations.append(f"Section {position} does not cite any evidence.")
+            for evidence_id in section.evidence_ids:
+                if evidence_id not in known_ids:
                     violations.append(
-                        f"section {i}: {cited!r} is a source_id, not an evidence_id; cite EV-xxx ids"
+                        f"Section {position} cites evidence_id {evidence_id!r} "
+                        "which is not present in the evidence pack."
                     )
-                else:
-                    violations.append(f"section {i}: unknown evidence_id {cited!r}")
-        return CitationReport(violations=violations)
+        return violations

@@ -1,0 +1,14 @@
+metric,ok,total,rate
+config.collection,,,islamic-sources-v3-kitab
+config.mode,,,dense
+config.expansion,,,none
+config.ar_translate,,,none
+config.norm_ar,,,off
+config.dense_model,,,e5-base
+config.top_k,,,10
+follow_up_detection_accuracy,35,35,1.000
+standalone_question_correctness,11,11,1.000
+context_switch_accuracy,6,6,1.000
+evidence_reference_resolution_accuracy,6,6,1.000
+recall_at_10_after_resolution,7,29,0.241
+citation_correctness_per_turn,301,301,1.000

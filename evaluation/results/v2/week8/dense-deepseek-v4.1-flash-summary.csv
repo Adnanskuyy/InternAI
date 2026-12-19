@@ -1,0 +1,16 @@
+name,score,ok,total
+citation_correctness,1.000,28,28
+claim_support_rate,0.786,22,28
+refusal_correctness,0.707,29,41
+recall_at_10,0.132,5,38
+manifest.model,deepseek-v4.1-flash,,
+manifest.collection,islamic-sources-v3-kitab,,
+manifest.mode,dense,,
+manifest.top_k,10,,
+manifest.ids,,,
+manifest.limit,,,
+manifest.languages,,,
+manifest.skip_claim_verify,False,,
+manifest.questions,evaluation/questions.json,,
+manifest.rows,41,,
+manifest.timestamp,2026-12-18T14:51:19+00:00,,

@@ -1,78 +1,83 @@
+import json
 from pathlib import Path
 
 import pytest
 
 from app.adapters.quran import QuranAdapter
 
-SOURCE_TRUTH = Path(__file__).resolve().parents[1] / "source_truth"
-QURAN_ID = SOURCE_TRUTH / "quran-uthmani-id.json"
-QURAN_EN = SOURCE_TRUTH / "quran-uthmani-en.json"
+FIXTURE = Path("tests/fixtures/source_truth/quran-fixture-id.json")
 
 
-def test_validator_passes_on_real_id_file():
-    assert QuranAdapter(language="id").validate_raw(QURAN_ID) == []
+def test_validate_raw_fixture_is_clean():
+    errors = QuranAdapter(language="id").validate_raw(FIXTURE)
+    assert errors == []
 
 
-def test_validator_passes_on_real_en_file():
-    assert QuranAdapter(language="en").validate_raw(QURAN_EN) == []
+def test_validate_raw_reports_missing_surah_fields(tmp_path):
+    data = [{"id": 1, "verses": [{"id": 1, "text": "x", "translation": "y"}]}]
+    p = tmp_path / "q.json"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    errors = QuranAdapter(language="id").validate_raw(p)
+    assert any("transliteration" in e for e in errors)
 
 
-def test_real_id_file_yields_6236_documents():
-    docs = list(QuranAdapter(language="id").iter_documents(QURAN_ID))
-    assert len(docs) == 6236
-    assert all(d.source_type == "quran" for d in docs)
-    assert all(d.indonesian and not d.english for d in docs)
+def test_validate_raw_reports_verse_count_mismatch(tmp_path):
+    data = [{
+        "id": 1, "name": "n", "transliteration": "T", "translation": "t",
+        "type": "meccan", "total_verses": 5,
+        "verses": [{"id": 1, "text": "x", "translation": "y"}],
+    }]
+    p = tmp_path / "q.json"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    errors = QuranAdapter(language="id").validate_raw(p)
+    assert any("total_verses" in e for e in errors)
 
 
-def test_source_ids_unique_and_formatted():
-    docs = list(QuranAdapter(language="id").iter_documents(QURAN_ID))
-    ids = [d.source_id for d in docs]
-    assert len(ids) == len(set(ids))
-    assert ids[0] == "quran:1:1"
-    assert ids[-1] == "quran:114:6"
-    assert all(id.startswith("quran:") for id in ids)
+def test_validate_raw_reports_duplicate_verse(tmp_path):
+    verse = {"id": 1, "text": "x", "translation": "y"}
+    data = [{
+        "id": 1, "name": "n", "transliteration": "T", "translation": "t",
+        "type": "meccan", "total_verses": 2, "verses": [verse, dict(verse)],
+    }]
+    p = tmp_path / "q.json"
+    p.write_text(json.dumps(data), encoding="utf-8")
+    errors = QuranAdapter(language="id").validate_raw(p)
+    assert any("duplicate" in e for e in errors)
 
 
-def test_reference_format():
-    doc = list(QuranAdapter(language="id").iter_documents(QURAN_ID))[189]
-    assert doc.reference == "QS. Al-Baqarah [2]:183"
+def test_validate_raw_count_gates():
+    errors = QuranAdapter(language="id").validate_raw(
+        FIXTURE, expected_surahs=114, expected_ayat=6236
+    )
+    assert any("expected 114 surahs" in e for e in errors)
+    assert any("expected 6236 ayat" in e for e in errors)
+    ok = QuranAdapter(language="id").validate_raw(
+        FIXTURE, expected_surahs=2, expected_ayat=3
+    )
+    assert ok == []
 
 
-def test_metadata_complete():
-    docs = list(QuranAdapter(language="id").iter_documents(QURAN_ID))
-    meta = docs[0].metadata
-    assert meta["surah_id"] == 1
-    assert meta["surah_name"] == "Al-Fatihah"
-    assert meta["revelation_type"] in {"meccan", "medinan"}
-    assert meta["total_verses"] == 7
-    assert meta["language"] == "id"
+def test_iter_documents_routes_translation_by_language():
+    docs = list(QuranAdapter(language="id").iter_documents(FIXTURE))
+    assert len(docs) == 3
+    first = docs[0]
+    assert first.source_id == "quran:1:1"
+    assert first.reference == "QS. Al-Fatihah[1]:1"
+    assert first.indonesian is not None and first.english is None
+    assert first.raw_locator == {"file": "quran-fixture-id.json", "surah_id": 1, "verse_id": 1}
+    assert first.metadata["surah_name"] == "Al-Fatihah"
+    assert first.metadata["revelation_type"] == "meccan"
+    assert first.search_text is None
+    baqarah = [d for d in docs if d.source_id == "quran:2:183"][0]
+    assert baqarah.reference == "QS. Al-Baqarah[2]:183"
 
 
-def test_search_text_contains_arabic_and_indonesian():
-    doc = list(QuranAdapter(language="id").iter_documents(QURAN_ID))[189]
-    assert "Al-Quran" in doc.search_text
-    assert "Al-Baqarah" in doc.search_text
-    assert doc.arabic in doc.search_text
-    assert doc.indonesian in doc.search_text
+def test_iter_documents_english_file():
+    en = list(QuranAdapter(language="en").iter_documents(
+        Path("tests/fixtures/source_truth/quran-fixture-en.json")))
+    assert all(d.english is not None and d.indonesian is None for d in en)
 
 
-def test_unsupported_language_rejected():
+def test_unknown_language_raises():
     with pytest.raises(ValueError):
-        QuranAdapter(language="fr")
-
-
-def test_validator_detects_malformed_raw(tmp_path):
-    malformed = [
-        {"id": 1, "total_verses": 1, "verses": [{"id": 1}]},
-    ] * 114
-    path = tmp_path / "malformed.json"
-    path.write_text(str(malformed).replace("'", '"'), encoding="utf-8")
-    errors = QuranAdapter(language="id").validate_raw(path)
-    assert any("missing field" in e for e in errors)
-
-
-def test_validator_detects_wrong_surah_count(tmp_path):
-    path = tmp_path / "short.json"
-    path.write_text("[]", encoding="utf-8")
-    errors = QuranAdapter(language="id").validate_raw(path)
-    assert any("114 surahs" in e for e in errors)
+        QuranAdapter(language="EN")

@@ -1,115 +1,66 @@
-# InternAI — Islamic RAG Q&A System
+# InternAI — Portfolio
 
-**8-week solo engineering project · Python 3.13 · FastAPI · Qdrant · Ollama**
+## Snapshot
+
+- **Solo build, 8-week v2 rebuild** of an Islamic RAG system over Quran, Hadith, and classical kitab sources (Indonesian, English, Arabic).
+- **Stack:** Python (uv), Qdrant, fastembed E5 + BM25, sentence-transformers cross-encoder reranker.
+- **Branch:** `v2-rebuild` (this pack describes v2 only). Code available on request.
 
 ## What it does
 
-- Answers Islamic jurisprudence questions (Indonesian, English, Arabic) with **cited evidence** from Quran and Sahih Bukhari — every answer section carries its evidence IDs.
-- Retrieves with **hybrid search** (dense multilingual embeddings + BM25 + exact verse/hadith matching + synonym expansion, fused with Reciprocal Rank Fusion), understands **follow-up questions** through a conversation context layer, and generates a **structured, verified answer**: summary, sections, conclusion, confidence, limitations.
-- **Verifies before answering**: a deterministic citation validator checks every evidence ID, an LLM judge checks that each claim is supported, and a refusal gate declines questions on intentionally disabled sources instead of hallucinating.
+- Answers questions grounded in a versioned Islamic-sources corpus, keeping retrieval and answer generation inspectable.
+- Handles multi-turn follow-ups: classifies intent, rewrites the question with conversation context, and resolves references before retrieving.
+- Returns evidence objects with stable IDs (`EV-001`…) and a raw locator tracing every item back to its source file.
+- Evaluates retrieval offline by language (id / en / ar) with nDCG@10, Recall@10, and MRR@10, and keeps the measured-best retriever as the default.
 
-## Architecture
+## Pipeline (text form)
 
-![Pipeline architecture](assets/architecture.png)
-
-## Live demo (session transcript)
-
-Real CLI output from one conversation (`portfolio-demo`), recorded against the local stack (Qdrant + `qwen3.5:4b` via Ollama). Verbatim except where marked `[...]`.
-
-**Turn 1 — a factual fiqh question, answered with citations and verified:**
-
-```text
-Q: Berapa ukuran zakat fitrah yang harus dikeluarkan?
-Ringkasan: Ukuran zakat fitrah yang harus dikeluarkan adalah satu Sha' dari kurma
-atau satu Sha' dari jelai/gandum, sebagaimana disebutkan dalam hadis Nabi Muhammad SAW.
-
-[1] Berdasarkan dalil hadis yang sahih, Rasulullah ﷺ mewajibkan pembayaran satu Sha'
-    dari kurma atau satu Sha' dari jelai sebagai Zakat Fitrah bagi setiap Muslim [...]
-    Dalil ini juga menyebutkan bahwa pembayaran harus dilakukan sebelum orang-orang
-    keluar untuk melaksanakan shalat Id.
-    Evidence: EV-002, EV-007
-[...]
-
-Kesimpulan: Ukuran zakat fitrah adalah satu Sha' (sekitar 3 kilogram) dari kurma
-atau jelai/gandum, berdasarkan hadis Nabi Muhammad SAW.
-
-Confidence: high
-Verification: passed
-
-Evidence:
-  EV-002 bukhari:book-24:row-103 Reference: Sahih al-Bukhari 1503 [...] -
-      Dari Ibn Umar: Rasulullah ﷺ mewajibkan pembayaran satu Sha' dari kurma atau
-      satu Sha' dari jelai sebagai Zakat Fitrah ba[...]
-  EV-007 bukhari:book-24:row-104 Reference: Sahih al-Bukhari 1504 [...]
-  [...]
 ```
-
-**Turn 2 — a follow-up, resolved against the same conversation context:**
-
-```text
-Q: Kalau dibayar dengan uang?
-Ringkasan: Berdasarkan dalil-dalil yang tersedia, pembayaran Zakat Fitrah dapat
-dilakukan dengan uang jika telah dikonversi menjadi nilai setara dari komoditas
-yang ditentukan (kurma atau jelai) sesuai ukuran dan berat yang diketahui. [...]
-
-[1] Dalil menunjukkan kewajiban membayar Zakat Fitrah satu Sha' kurma atau jelai
-    untuk setiap Muslim [...]
-    Evidence: EV-001
-[...]
-
-Confidence: high
-Verification: passed
-```
-
-**Turn 3 — a question about a disabled source gets an instant refusal, not a hallucination:**
-
-```text
-Q: Bagaimana pendapat kitab Fathul Qarib tentang najis?
-
-Confidence: low
-Limitations:
-  - Source Fathul Qarib, Fathul Qarib/Fathul Mu'in belum tersedia pada basis data saat ini.
-Verification: passed
-```
-
-Run it yourself:
-
-```powershell
-docker compose up -d qdrant ollama
-$env:OPENAI_BASE_URL = "http://localhost:11434/v1"; $env:OPENAI_API_KEY = "ollama"; $env:RAG_MODEL = "qwen3.5:4b"
-uv run python scripts/ask_cli.py --question "Berapa ukuran zakat fitrah yang harus dikeluarkan?" --verbose
+User question
+  -> ConversationPipeline: classifier -> rewriter -> resolver -> state
+  -> BalancedRetriever: dense (E5) + sparse (BM25), RRF fusion (rrf_k=60; legacy interleave retained)
+  -> optional CrossEncoderReranker (BAAI/bge-reranker-base, opt-in only)
+  -> build_evidences(limit=10) -> Evidence objects (EV-001…, raw_locator back to raw files)
+  -> answer & verification (W7, in progress)
 ```
 
 ## Engineering highlights
 
-- **Hybrid retrieval**: `multilingual-e5-base` dense + BM25 sparse, fused with RRF; exact-match detector for verse/hadith IDs; Indonesian synonym expansion.
-- **Conversation context**: lexicon classifier + rule-based rewriter + resolver over persisted JSON state, so follow-ups like *"Kalau dibayar dengan uang?"* resolve correctly.
-- **Answer-quality pipeline**: structured JSON generation with retry, deterministic citation validation, LLM claim verification with per-claim verdicts.
-- **Refusal gates**: disabled-source detection (e.g. Fathul Qarib / Fathul Mu'in) returns a refusal with explanation instead of an answer.
-- **API + packaging**: FastAPI service (`POST /api/v1/ask`, `GET /health`), Docker + docker-compose (Qdrant, Ollama, API).
-- **Evaluation discipline**: 30-question golden set in 3 languages + conversation goldens; every metric enforced by gates in the eval CLI and traced to committed result CSVs.
+- **Hybrid retrieval + RRF:** `BalancedRetriever` fuses dense and sparse rankings per source-balanced pool with reciprocal rank fusion (`rrf_k=60`); legacy interleave fusion is kept for compatibility.
+- **Evidence Object traceability:** `build_evidences(limit=10)` maps hits to evidence with `evidence_id` (`EV-001`…), source fields, and `raw_locator`. Every evidence carries a non-empty `raw_locator.file` traceable to the raw source files; both dict and list payload shapes are handled (W6 spot-check: 3/3 OK against the live index).
+- **Conversation context:** classifier / rewriter / resolver / state pipeline so follow-ups ("what about the next verse?") retrieve against a resolved, standalone question.
+- **Measured-default discipline:** retrieval choices are decided by a graded-question matrix and a guardrail rule — the default must be the measured best — not by intuition. Eval CLI: `scripts/evaluate_retrieval.py --fusion/--rerank`.
 
-## Evaluation (measured, not estimated)
+## Evaluation — Week 6 four-way matrix
 
-| metric | value | note |
-|---|---|---|
-| citation correctness | **1.000** (62/62) | deterministic validator |
-| refusal correctness | **1.000** (65/65) | deterministic comparator |
-| claim support rate | **0.581** (36/62) | LLM-judged |
-| recall@10 | **0.278** (15/54) | dense baseline floor |
-| test suite | **228 passing** | fully offline fast suite |
+Corpus `islamic-sources-v3-kitab`; 38 graded questions (3 skipped refusal/out-of-scope, deferred to W7). A = dense, B = sparse, C = RRF, D = RRF + rerank.
 
-Caveats, stated honestly: judged with a local 4B model (qwen3.5:4b via Ollama) — a small-model judge ceilings claim-support scores; retrieval recall is the real bottleneck and the top V2 priority.
+**nDCG@10**
+
+| Lang | A dense | B sparse | C RRF | D RRF+rerank |
+|---|---|---|---|---|
+| id | 0.247 | 0.173 | 0.227 | 0.204 |
+| en | 0.263 | 0.030 | 0.150 | 0.382 |
+| ar | 0.016 | 0.000 | 0.016 | 0.021 |
+
+Also: Recall@10 — id A 0.371 vs D 0.303; en A 0.255 vs D 0.378. MRR@10 — en A 0.306 vs D 0.464. Guardrail exact-ref detection/validated = 1.000 on all four runs.
+
+**Verdict:** RRF ≤ dense on every language; rerank wins only on English and actively hurts Indonesian recall → rerank was **not adopted as the global default**; dense stays the default. Sources sit in `evaluation/results/v2/week6/*-summary.csv`; full write-up in the W6 reranking-and-evidence report.
+
+**Honest caveats**
+
+- Arabic Recall@10 is 0.000 in all modes — Arabic retrieval carries near-zero signal this week and needs query-side handling (out of scope for W6).
+- Sparse retrieval is weak on English (nDCG@10 0.030), which drags the RRF blend below dense.
+- Kitab dilution persists in dense top-10; neither fusion nor rerank lifted it this week.
+
+Reported test status at W6: 282 passed, 12 deselected (fast suite, as reported at the time — not re-run for this pack).
 
 ## Key decisions
 
-- Evaluated an out-of-the-box cross-encoder reranker: **measured net-negative**, rejected — kept dense retrieval as default until something beats it on graded nDCG@10.
-- No fabricated numbers: every metric traces to committed golden sets and result CSVs.
+- **Reranker rejected as global default on measured evidence:** D beats A only on en (nDCG@10 0.382 vs 0.263) but loses on id (recall@10 0.303 vs 0.371). Per-language routing (en → rerank) is a candidate pending approval, out of scope for now.
+- **Fusion tuning skipped (W6 §4):** the precondition — beat pure RRF/dense — was not met (C ≤ A on every language), so no tuned fusion was attempted.
 
-## Stack
+## Status / next
 
-Python 3.13 · FastAPI · Qdrant · sentence-transformers (multilingual-e5-base) · BM25 · Ollama / OpenAI-compatible LLM · Docker · pytest
-
-## Repo
-
-Private — full source available on request. (Asset files referenced above live next to this document; upload them together when pasting into Notion.)
+- **Now:** W6 complete — RRF fusion, Evidence Object, opt-in reranker, eval matrix, guardrail verdict.
+- **Next (W7):** answer & verification — structured answer from evidence only, claim verification against evidence, citation validation via evidence references.

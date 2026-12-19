@@ -1,114 +1,251 @@
 import pytest
 
-from app.rag.answer import StructuredAnswer, AnswerSection
-from app.rag.evidence import Evidence
-from app.rag.pipeline import AnswerResult
-from app.rag.verifier import VerificationReport
-from app.retrieval.retriever import RetrievalHit
-from app.context.pipeline import TurnResult
-from app.context.classifier import Classification
 from app.evaluation.answer_metrics import (
-    is_refusal,
     citation_correctness,
     claim_support_rate,
-    refusal_correctness,
+    is_refusal,
     recall_at_10,
+    refusal_correctness,
 )
+from app.context.pipeline import TurnResult
+from app.rag.answer_models import (
+    AnswerResult,
+    AnswerSection,
+    StructuredAnswer,
+    VerificationReport,
+)
+from app.rag.query_analyzer import QueryAnalysis
+from app.retrieval.base import RetrievalHit
+
+Q01 = "Bagaimana tata cara berwudhu yang benar?"
+Q27 = "Apa hukum wudhu menurut Fathul Mu'in?"
 
 
-def _evidence(evidence_id="EV-001", source_id="quran:5:6"):
-    return Evidence(
-        evidence_id=evidence_id, source_id=source_id, source_type="quran",
-        source_name="Al-Quran", reference="QS. Al-Ma'idah [5]:6",
-        arabic="a", indonesian="i", english=None, score=0.9, raw_locator={},
-    )
-
-
-def _answer_result(*, refusal=False, status="passed", violations=None, conv="c"):
-    if refusal:
-        return AnswerResult(
-            conversation_id=conv, question="q", language="id",
-            answer=StructuredAnswer(summary="", sections=[], conclusion=""),
-            evidences=[], confidence="low",
-            limitations=["Tidak ditemukan dalil yang relevan pada basis data saat ini."],
-            verification=VerificationReport(status="passed", citation_violations=[], unsupported_claims=[]),
-        )
-    answer = StructuredAnswer(
-        summary="S",
-        sections=[AnswerSection(text="T", evidence_ids=["EV-001"])],
-        conclusion="C",
-    )
+def _result(
+    *,
+    sections: list[AnswerSection],
+    question: str = Q01,
+    status: str = "passed",
+    citation_violations: list[str] | None = None,
+) -> AnswerResult:
     return AnswerResult(
-        conversation_id=conv, question="q", language="id",
-        answer=answer, evidences=[_evidence()], confidence="high",
+        conversation_id="conv-1",
+        question=question,
+        language="id",
+        answer=StructuredAnswer(
+            summary="Ringkasan jawaban.",
+            sections=sections,
+            conclusion="Kesimpulan jawaban.",
+        ),
+        evidences=[],
+        confidence="high",
         limitations=[],
         verification=VerificationReport(
-            status=status, citation_violations=violations or [], unsupported_claims=[],
+            status=status,
+            citation_violations=list(citation_violations or []),
+            unsupported_claims=[],
         ),
     )
 
 
-def _turn(hit_ids, *, conv="c", kind="first_turn"):
-    hits = [
-        RetrievalHit(rank=i + 1, score=0.9, source_key="quran_id", source_id=sid,
-                     source_type="quran", source_name="n", reference="r",
-                     arabic="a", indonesian="i", english=None, metadata={}, raw_locator={})
-        for i, sid in enumerate(hit_ids)
-    ]
+SECTIONS = [AnswerSection(text="Wudhu dimulai dengan niat.", evidence_ids=["EV-001"])]
+
+
+def _turn(source_ids: list[str]) -> TurnResult:
     return TurnResult(
-        conversation_id=conv, turn_index=0, resolution_kind=kind,
-        detected_follow_up=False, standalone_question=None,
-        classification=Classification(intent="question", topic=None, subtopic=None, issue=None, source_preference="any"),
-        evidence_ids=hit_ids, resolved_evidence_ids=[], hits=hits, elapsed_ms=1.0,
+        conversation_id="conv-1",
+        turn_index=1,
+        resolution_kind="first_turn",
+        detected_follow_up=False,
+        standalone_question=None,
+        reference_type=None,
+        resolved_evidence_ids=[],
+        evidence_ids=list(source_ids),
+        last_evidence_ids=[],
+        classification=QueryAnalysis(intent="fiqh", topic="wudhu"),
+        hits=[
+            RetrievalHit(source_id=source_id, score=1.0, rank=rank, origin="dense")
+            for rank, source_id in enumerate(source_ids, start=1)
+        ],
     )
 
 
-def test_is_refusal_true():
-    assert is_refusal(_answer_result(refusal=True)) is True
+def test_empty_sections_is_refusal():
+    refusal = _result(sections=[], question=Q27, status="passed")
+
+    assert is_refusal(refusal) is True
 
 
-def test_is_refusal_false_for_real_answer():
-    assert is_refusal(_answer_result()) is False
+def test_sections_present_is_not_refusal():
+    answered = _result(sections=SECTIONS)
+
+    assert is_refusal(answered) is False
 
 
-def test_citation_correctness_filters_refusals():
+def test_citation_correctness_clean_results_are_all_ok():
+    metric = citation_correctness([_result(sections=SECTIONS), _result(sections=SECTIONS)])
+
+    assert metric.name == "citation_correctness"
+    assert metric.ok == 2
+    assert metric.total == 2
+    assert metric.score == 1.0
+
+
+def test_citation_correctness_violation_is_not_ok():
+    metric = citation_correctness(
+        [_result(sections=SECTIONS, citation_violations=["Section 1 cites unknown id EV-999"])]
+    )
+
+    assert (metric.ok, metric.total) == (0, 1)
+    assert metric.score == 0.0
+
+
+def test_citation_correctness_excludes_refusals_from_total():
+    metric = citation_correctness(
+        [_result(sections=SECTIONS), _result(sections=[], question=Q27)]
+    )
+
+    assert (metric.ok, metric.total) == (1, 1)
+    assert metric.score == 1.0
+
+
+def test_claim_support_rate_passed_results_are_ok():
+    metric = claim_support_rate([_result(sections=SECTIONS), _result(sections=SECTIONS)])
+
+    assert metric.name == "claim_support_rate"
+    assert (metric.ok, metric.total) == (2, 2)
+    assert metric.score == 1.0
+
+
+def test_claim_support_rate_failed_result_is_not_ok():
+    metric = claim_support_rate(
+        [_result(sections=SECTIONS), _result(sections=SECTIONS, status="failed")]
+    )
+
+    assert (metric.ok, metric.total) == (1, 2)
+    assert metric.score == 0.5
+
+
+def test_claim_support_rate_inconclusive_counts_in_total_not_ok():
+    metric = claim_support_rate(
+        [_result(sections=SECTIONS), _result(sections=SECTIONS, status="inconclusive")]
+    )
+
+    assert (metric.ok, metric.total) == (1, 2)
+    assert metric.score == 0.5
+
+
+def test_claim_support_rate_excludes_refusals_from_total():
+    metric = claim_support_rate(
+        [_result(sections=[], question=Q27), _result(sections=[], question=Q27)]
+    )
+
+    assert (metric.ok, metric.total) == (0, 0)
+    assert metric.score == 0.0
+
+
+def test_refusal_correctness_expected_refusal_and_refused():
+    metric = refusal_correctness([_result(sections=[], question=Q27)], [True])
+
+    assert metric.name == "refusal_correctness"
+    assert (metric.ok, metric.total) == (1, 1)
+    assert metric.score == 1.0
+
+
+def test_refusal_correctness_expected_answer_and_answered():
+    metric = refusal_correctness([_result(sections=SECTIONS)], [False])
+
+    assert (metric.ok, metric.total) == (1, 1)
+    assert metric.score == 1.0
+
+
+def test_refusal_correctness_expected_refusal_but_answered():
+    metric = refusal_correctness([_result(sections=SECTIONS)], [True])
+
+    assert (metric.ok, metric.total) == (0, 1)
+    assert metric.score == 0.0
+
+
+def test_refusal_correctness_expected_answer_but_refused():
+    metric = refusal_correctness([_result(sections=[], question=Q27)], [False])
+
+    assert (metric.ok, metric.total) == (0, 1)
+    assert metric.score == 0.0
+
+
+def test_refusal_correctness_mixed_cases_aggregate():
     results = [
-        _answer_result(refusal=True),
-        _answer_result(),  # clean
-        _answer_result(status="passed", violations=["section 1: unknown evidence_id"]),
+        _result(sections=[], question=Q27),
+        _result(sections=SECTIONS),
+        _result(sections=SECTIONS),
+        _result(sections=[], question=Q27),
     ]
-    assert citation_correctness(results) == 0.5  # only the 2 non-refusals count
+    expected = [True, False, True, False]
+
+    metric = refusal_correctness(results, expected)
+
+    assert (metric.ok, metric.total) == (2, 4)
+    assert metric.score == 0.5
 
 
-def test_claim_support_rate_inconclusive_not_passed():
-    results = [_answer_result(status="passed"), _answer_result(status="inconclusive"), _answer_result(refusal=True)]
-    assert claim_support_rate(results) == 0.5
+def test_refusal_correctness_length_mismatch_raises():
+    with pytest.raises(ValueError):
+        refusal_correctness([_result(sections=SECTIONS)], [True, False])
 
 
-def test_claim_support_rate_empty_returns_zero():
-    assert claim_support_rate([_answer_result(refusal=True)]) == 0.0
+def test_recall_at_10_hit_counts_as_ok():
+    metric = recall_at_10([_turn(["quran:5:6", "bukhari:book-4:row-6"])], [{"quran:5:6"}])
+
+    assert metric.name == "recall_at_10"
+    assert (metric.ok, metric.total) == (1, 1)
+    assert metric.score == 1.0
 
 
-def test_refusal_correctness_matches_all_four_cases():
-    results = [_answer_result(refusal=True), _answer_result(refusal=True), _answer_result(), _answer_result()]
-    expected = [True, True, False, False]
-    assert refusal_correctness(results, expected) == 1.0
-    assert refusal_correctness(results, [True, False, False, True]) == 0.5
+def test_recall_at_10_miss_counts_in_total_not_ok():
+    metric = recall_at_10([_turn(["quran:4:43"]), _turn(["quran:5:6"])], [{"quran:5:6"}, {"quran:5:6"}])
+
+    assert (metric.ok, metric.total) == (1, 2)
+    assert metric.score == 0.5
 
 
-def test_refusal_correctness_rejects_length_mismatch():
-    results = [_answer_result(refusal=True), _answer_result()]
-    with pytest.raises(ValueError, match="expected_refusal length must match results"):
-        refusal_correctness(results, [True])
+def test_recall_at_10_empty_expected_is_excluded_from_total():
+    metric = recall_at_10([_turn(["quran:5:6"]), _turn([])], [{"quran:5:6"}, set()])
+
+    assert (metric.ok, metric.total) == (1, 1)
+    assert metric.score == 1.0
 
 
-def test_recall_at_10_ignores_empty_expected():
-    turns = [_turn(["quran:5:6", "quran:2:183"]), _turn([])]
-    expected = [{"quran:5:6"}, set()]
-    assert recall_at_10(turns, expected) == 1.0
+def test_recall_at_10_all_expected_empty_gives_zero_total():
+    metric = recall_at_10([_turn(["quran:5:6"])], [set()])
+
+    assert (metric.ok, metric.total) == (0, 0)
+    assert metric.score == 0.0
 
 
-def test_recall_at_10_misses_count_as_failures():
-    turns = [_turn(["quran:5:6"]), _turn(["quran:9:60"])]
-    expected = [{"quran:2:183"}, {"quran:9:60"}]
-    assert recall_at_10(turns, expected) == 0.5
+def test_recall_at_10_requires_every_expected_id():
+    metric = recall_at_10(
+        [_turn(["quran:5:6", "bukhari:book-4:row-6"])],
+        [{"quran:5:6", "bukhari:book-4:row-6"}],
+    )
+
+    assert (metric.ok, metric.total) == (1, 1)
+    assert metric.score == 1.0
+
+
+def test_recall_at_10_partial_overlap_is_all_or_nothing_miss():
+    metric = recall_at_10(
+        [_turn(["quran:5:6", "quran:4:43"])],
+        [{"quran:5:6", "bukhari:book-4:row-6"}],
+    )
+
+    assert (metric.ok, metric.total) == (0, 1)
+    assert metric.score == 0.0
+
+
+def test_recall_at_10_ignores_hits_beyond_rank_10():
+    hits = [f"quran:{index}:1" for index in range(1, 11)] + ["quran:5:6"]
+
+    metric = recall_at_10([_turn(hits)], [{"quran:5:6"}])
+
+    assert (metric.ok, metric.total) == (0, 1)
+    assert metric.score == 0.0

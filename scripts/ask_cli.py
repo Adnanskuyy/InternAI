@@ -1,134 +1,214 @@
-#!/usr/bin/env python3
+"""Ask the InternAI answer pipeline a one-shot or interactive question.
+
+Mirrors the wiring of ``scripts/evaluate_conversations.py``: config-driven
+Qdrant client, the default dense retriever, topics, and a
+``ConversationPipeline`` with an ``AnswerPipeline`` answerer. The API key and
+model come from the environment (``OPENAI_API_KEY`` / ``RAG_MODEL`` by default);
+only the endpoint/model can be overridden by flags.
+
+Usage:
+    uv run python -m scripts.ask_cli --question "Apa hukum wudhu menurut Fathul Mu'in?"
+    uv run python -m scripts.ask_cli --conversation-id c1
+"""
+
+from __future__ import annotations
+
 import argparse
-import json
 import sys
+import uuid
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(PROJECT_ROOT))
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ApiException
 
-from app.context.classifier import LexiconClassifier
+from app.adapters.registry import load_registry
 from app.context.pipeline import ConversationPipeline
-from app.context.resolver import ContextResolver
-from app.context.rewriter import RuleBasedRewriter
 from app.context.state import JsonConversationStore
-from app.indexing.embedding import MultilingualE5Embedder
-from app.rag.answer import OpenAICompatibleGenerator
-from app.rag.llm import OpenAICompatibleClient
+from app.rag.answer import AnswerGenerationError
+from app.rag.answer_models import AnswerResult
+from app.rag.capability import SourceCapabilities
+from app.rag.llm import LLMTransportError, OpenAICompatibleClient
 from app.rag.pipeline import AnswerPipeline
-from app.rag.verifier import ClaimVerifier
-from app.retrieval.bm25 import BM25Tokenizer
-from app.retrieval.exact import ExactDetector
-from app.retrieval.expansion import SynonymExpander
-from app.retrieval.hybrid import HybridRetriever
-from app.retrieval.models import MODEL_CATALOG
+from app.rag.query_analyzer import load_topics
+from scripts.evaluate_retrieval import build_detector, build_retriever
+
+DEFAULT_URL = "http://localhost:6333"
+DEFAULT_COLLECTION = "islamic-sources-v3-kitab"
+DEFAULT_TOPICS = "config/topics.json"
+DEFAULT_CONFIG = "config/sources.json"
+DEFAULT_SOURCE_ROOT = "source_truth"
+DEFAULT_STORE_DIR = "data/conversations"
+DEFAULT_TOP_K = 10
+DEFAULT_MODE = "dense"
+EMPTY = "tidak ada"
 
 
-def _read_json(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _print_result(result, *, verbose: bool = False) -> None:
-    out = [f"Q: {result.question}"]
-    if result.answer.summary:
-        out.append(f"Ringkasan: {result.answer.summary}")
-    for i, section in enumerate(result.answer.sections, start=1):
-        out.append(f"\n[{i}] {section.text}")
-        out.append(f"    Evidence: {', '.join(section.evidence_ids)}")
-    if result.answer.conclusion:
-        out.append(f"\nKesimpulan: {result.answer.conclusion}")
-    out.append(f"\nConfidence: {result.confidence}")
-    if result.limitations:
-        out.append("Limitations:")
-        out.extend(f"  - {lim}" for lim in result.limitations)
-    out.append(f"Verification: {result.verification.status}")
-    if result.verification.citation_violations:
-        out.extend("  " + v for v in result.verification.citation_violations)
-    if result.verification.unsupported_claims:
-        out.extend("  " + c for c in result.verification.unsupported_claims)
-    if verbose:
-        out.append("\nEvidence:")
-        for e in result.evidences:
-            indo = (e.indonesian or "")[:120]
-            out.append(f"  {e.evidence_id} {e.source_id} {e.reference} - {indo}")
-    print("\n".join(out))
-
-
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Ask the Islamic RAG pipeline and get a verified structured answer."
+        description="Ask the InternAI answer pipeline one question or chat interactively."
     )
-    parser.add_argument("--question", default=None, help="single question to answer")
-    parser.add_argument("--conversation-id", default=None, help="conversation id (persists state)")
-    parser.add_argument("--qdrant-config", type=Path, default=PROJECT_ROOT / "config" / "qdrant.json")
-    parser.add_argument("--synonyms", type=Path, default=PROJECT_ROOT / "config" / "synonyms.json")
-    parser.add_argument("--store-dir", type=Path, default=PROJECT_ROOT / "data" / "conversations")
-    parser.add_argument("--base-url", default=None, help="OpenAI-compatible base URL (default: $OPENAI_BASE_URL)")
-    parser.add_argument("--model", default=None, help="model name (default: $RAG_MODEL)")
-    parser.add_argument("--top-k", type=int, default=10)
-    parser.add_argument("--verbose", action="store_true")
-    args = parser.parse_args()
+    parser.add_argument("--question", default=None, help="ask a single question and exit")
+    parser.add_argument(
+        "--conversation-id",
+        default=None,
+        help="reuse a conversation id (required for interactive multi-turn)",
+    )
+    parser.add_argument(
+        "--base-url", default=None, help="OpenAI-compatible base URL (default: OPENAI_BASE_URL)"
+    )
+    parser.add_argument("--model", default=None, help="chat model (default: RAG_MODEL)")
+    parser.add_argument("--top-k", type=int, default=DEFAULT_TOP_K)
+    parser.add_argument("--collection", default=DEFAULT_COLLECTION)
+    return parser.parse_args(argv)
 
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-    except Exception:  # noqa: BLE001
-        pass
 
-    qdrant_cfg = _read_json(args.qdrant_config)
+def build_answerer(args: argparse.Namespace) -> AnswerPipeline:
+    client = OpenAICompatibleClient(base_url=args.base_url, model=args.model)
+    capabilities = SourceCapabilities.from_config()
+    return AnswerPipeline(client, capabilities)
+
+
+def build_pipeline(args: argparse.Namespace) -> ConversationPipeline:
+    client = QdrantClient(url=DEFAULT_URL, timeout=5)
+    resolved = load_registry(Path(DEFAULT_CONFIG), Path(DEFAULT_SOURCE_ROOT))
+    detector = build_detector(resolved)
+    retriever = build_retriever(client, args.collection, DEFAULT_MODE, detector)
+    topics = load_topics(Path(DEFAULT_TOPICS))
+    store = JsonConversationStore(Path(DEFAULT_STORE_DIR))
+    return ConversationPipeline(
+        retriever,
+        store,
+        topics,
+        top_k=args.top_k,
+        answerer=build_answerer(args),
+    )
+
+
+def _join(items: list[str]) -> str:
+    return "; ".join(items) if items else EMPTY
+
+
+def render_answer(result: AnswerResult) -> str:
+    lines = ["=== JAWABAN ===", f"Ringkasan: {result.answer.summary}"]
+    for index, section in enumerate(result.answer.sections, start=1):
+        cited = ", ".join(section.evidence_ids) or "tanpa sitasi"
+        lines.append(f"{index}. [{cited}] {section.text}")
+    if not result.answer.sections:
+        lines.append("(tidak ada bagian jawaban; lihat batasan di bawah)")
+    lines.append(f"Kesimpulan: {result.answer.conclusion}")
+    return "\n".join(lines)
+
+
+def render_evidences(result: AnswerResult) -> str:
+    lines = ["=== DALIL ==="]
+    if not result.evidences:
+        lines.append(f"({EMPTY})")
+    for evidence in result.evidences:
+        lines.append(
+            f"{evidence.evidence_id} — {evidence.source_name} — {evidence.reference}"
+        )
+    return "\n".join(lines)
+
+
+def render_verification(result: AnswerResult) -> str:
+    verification = result.verification
+    lines = [
+        "=== VERIFIKASI ===",
+        f"status: {verification.status}",
+        f"confidence: {result.confidence}",
+        f"citation_violations: {_join(verification.citation_violations)}",
+        f"unsupported_claims: {_join(verification.unsupported_claims)}",
+        f"limitations: {_join(result.limitations)}",
+    ]
+    return "\n".join(lines)
+
+
+def render_turn(turn) -> str:
+    if turn.answer is None:
+        return "=== JAWABAN ===\n(tidak ada jawaban: answerer tidak aktif)"
+    return "\n\n".join(
+        [
+            render_answer(turn.answer),
+            render_evidences(turn.answer),
+            render_verification(turn.answer),
+        ]
+    )
+
+
+def _run_one_shot(pipeline, conversation_id: str, question: str, out) -> int:
+    print(f"[ask] conversation {conversation_id}: {question}", file=out)
     try:
-        client = QdrantClient(url=qdrant_cfg["url"], timeout=30)
-        client.get_collections()
-    except Exception as exc:  # noqa: BLE001
-        print(f"error: cannot reach Qdrant at {qdrant_cfg['url']}: {exc}", file=sys.stderr)
+        turn = pipeline.ask(conversation_id, question)
+    except (LLMTransportError, AnswerGenerationError) as exc:
+        print(f"[ask] ERROR: {exc}", file=out)
         return 1
-
-    collection = qdrant_cfg["collection"]
-    production_key = next(
-        k for k, v in MODEL_CATALOG.items() if v.model_id == qdrant_cfg["embedding_model"]
-    )
-    retriever = HybridRetriever(
-        client,
-        collection=collection,
-        embedder=MultilingualE5Embedder(model_name=qdrant_cfg["embedding_model"]),
-        spec=MODEL_CATALOG[production_key],
-        sparse_encoder=BM25Tokenizer(),
-        detector=ExactDetector.from_index(client, collection),
-        expander=SynonymExpander(args.synonyms),
-    )
-
-    try:
-        llm_client = OpenAICompatibleClient.from_env(base_url=args.base_url, model=args.model)
-    except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 1
-
-    answerer = AnswerPipeline(OpenAICompatibleGenerator(llm_client), ClaimVerifier(llm_client))
-    store = JsonConversationStore(args.store_dir)
-    pipeline = ConversationPipeline(
-        store=store,
-        retriever=retriever,
-        classifier=LexiconClassifier(),
-        resolver=ContextResolver(),
-        rewriter=RuleBasedRewriter(),
-        answerer=answerer,
-    )
-
-    conversation_id = args.conversation_id or "ask-cli"
-    if args.question:
-        _print_result(pipeline.ask(conversation_id, args.question).answer, verbose=args.verbose)
-        return 0
-
-    print("Interactive mode (Ctrl-D to exit).")
-    try:
-        while True:
-            question = input("> ")
-            _print_result(pipeline.ask(conversation_id, question).answer, verbose=args.verbose)
-            print()
-    except (EOFError, KeyboardInterrupt):
-        print()
+    print(render_turn(turn), file=out)
     return 0
+
+
+def _run_interactive(pipeline, conversation_id: str, out, input_stream) -> int:
+    print(
+        f"[ask] interactive mode — conversation {conversation_id}. "
+        "Type 'exit' or submit an empty line to quit.",
+        file=out,
+    )
+    while True:
+        try:
+            raw = input_stream.readline()
+        except KeyboardInterrupt:
+            print(file=out)
+            return 0
+        if raw == "":
+            return 0
+        question = raw.strip()
+        if not question or question.lower() in ("exit", "quit"):
+            return 0
+        try:
+            turn = pipeline.ask(conversation_id, question)
+        except (LLMTransportError, AnswerGenerationError) as exc:
+            print(f"[ask] ERROR: {exc}", file=out)
+            return 1
+        print(render_turn(turn), file=out)
+        print(file=out)
+
+
+def main(
+    argv: list[str] | None = None,
+    *,
+    pipeline_factory=None,
+    output=None,
+    input_stream=None,
+) -> int:
+    args = parse_args(argv)
+    out = output if output is not None else sys.stdout
+    if args.question is None and args.conversation_id is None:
+        print(
+            "[ask] ERROR: provide --question \"...\" for one-shot or "
+            "--conversation-id <id> for interactive mode",
+            file=out,
+        )
+        return 2
+    conversation_id = args.conversation_id
+    if conversation_id is None:
+        conversation_id = f"cli-oneshot-{uuid.uuid4().hex[:8]}"
+    factory = pipeline_factory or build_pipeline
+    try:
+        pipeline = factory(args)
+    except (ApiException, OSError, FileNotFoundError) as exc:
+        print(f"[ask] ERROR: cannot build pipeline: {exc}", file=out)
+        return 1
+    if args.question is not None:
+        return _run_one_shot(pipeline, conversation_id, args.question, out)
+    return _run_interactive(
+        pipeline,
+        conversation_id,
+        out,
+        input_stream if input_stream is not None else sys.stdin,
+    )
 
 
 if __name__ == "__main__":

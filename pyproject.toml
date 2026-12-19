@@ -4,7 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
-    "fastembed>=0.6",
+    "fastembed==0.8.0",
+    "googletrans>=4.0.2",
     "openai>=1.0,<4",
     "pydantic>=2.13.4",
     "qdrant-client>=1.12",
@@ -22,6 +23,7 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 markers = ["slow: long-running tests gated by RUN_SLOW=1"]
+filterwarnings = ["ignore::UserWarning:qdrant_client.qdrant_remote"]
 
 [[tool.uv.index]]
 name = "pytorch-cu128"

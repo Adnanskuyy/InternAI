@@ -1,27 +1,33 @@
-# Talking points — InternAI
+# Talking points — InternAI (v2)
 
-## 60–90 second pitch
+## 60–90 second pitch (~180–220 words)
 
-"I spent eight weeks building a retrieval-augmented QA system for Islamic jurisprudence. The goal: answer questions in Indonesian, English, or Arabic with citations to Quran and hadith — and never answer from thin air. The pipeline: hybrid retrieval — dense multilingual embeddings plus BM25 plus exact verse matching, fused with RRF — then a context layer that resolves follow-up questions, then a generation step that returns a structured answer where every section carries its evidence IDs. A deterministic validator checks every citation, an LLM judge checks that each claim is supported, and questions on disabled sources get a refusal instead of an answer. It ships as a FastAPI service in Docker. I evaluated it the honest way: a 30-question golden set in three languages, four measured metrics with gates, all traced to committed result files. Citation correctness is 100% over 62 checks; retrieval recall is the honest bottleneck, and I have a prioritized V2 roadmap starting with a fine-tuned reranker."
+Most religious-source questions need an answer you can trace, not a confident paraphrase. InternAI is a retrieval system over Quran, Hadith, and classical-kitab sources in Indonesian, English, and Arabic, built as an eight-week solo rebuild. The corpus indexes source rows side by side in all three languages, so the same question can be graded in the language it was asked. A question goes through a conversation pipeline that classifies intent, rewrites follow-ups with context, and resolves references, then dense and sparse retrieval search a Qdrant index. Hits become evidence objects, each carrying an identifier like EV-001 and a raw locator back to the exact source file. In week six I ran a four-way measured comparison — dense, sparse, reciprocal-rank fusion, and fusion plus a cross-encoder reranker — on thirty-eight graded questions. Fusion never beat dense alone, and reranking helped English but hurt Indonesian recall, so I rejected it as the global default and kept dense. That measured-default discipline is the point: every evidence item is traceable, and every default is earned by evaluation, not assumed. Next is week seven: structured answers built only from evidence, with claim verification and citation validation before anything reaches the user.
 
-## Anticipated questions
+## Anticipated Q&A
 
-**Why RAG instead of fine-tuning?** Sources must stay traceable and updatable, and citations are the product requirement. RAG also lets me verify each answer against its evidence — a fine-tune cannot be audited claim-by-claim this way.
+**1. Why RAG for religious texts?**
+Because the answer must be traceable to a specific verse, hadith, or kitab page — not a plausible-sounding paraphrase. Retrieval grounds every claim in a source row, and the Evidence Object (`EV-001`…, `raw_locator` back to the raw file) makes that trace auditable. Week 7 adds claim verification against evidence and citation validation, so unsupported claims fail closed rather than ship.
 
-**How do you know the answers are correct?** A golden set with graded relevance judgments; deterministic metrics (citation correctness, refusal correctness) are near-perfect, and LLM-judged metrics (claim support) are gated with conservative thresholds. Every number in the repo traces to a committed CSV.
+**2. How did you evaluate it?**
+Week 6 ran a four-way matrix — dense, sparse, RRF fusion, RRF + cross-encoder rerank — on 38 graded questions (3 refusal/out-of-scope skipped to W7) over `islamic-sources-v3-kitab`, scored per language with nDCG@10, Recall@10, and MRR@10. Headline: en nDCG@10 0.382 with rerank vs 0.263 dense, but Indonesian recall fell (0.303 vs 0.371), and guardrail exact-ref detection stayed at 1.000 on all four runs. Results are committed CSVs, reproducible via the eval CLI.
 
-**What was the hardest problem?** Cross-language retrieval — Arabic queries against Indonesian translations — and evidence quality. I ran a controlled experiment: an out-of-the-box cross-encoder reranker made graded nDCG *worse*, so I rejected it and kept the measured-best configuration. That discipline — evaluate every change, keep only what wins — is what I'm most proud of.
+**3. What was the hardest problem?**
+A data-shape crash found by spot-checking the Evidence Object against the live index: merged Quran payloads store `raw_locator` as a list (Indonesian + English locators), and the code assumed a dict — it crashed outright. Fixing it meant normalizing both shapes so every evidence still carries a non-empty raw file, verified 3/3 against the live collection. (Honest related caveat: Arabic recall is still 0.000 in all modes — that needs query-side Arabic handling, next.)
 
-**What would you do differently?** Add evaluation CI on day one so every change is measured automatically; experiment with per-language search fields and a fine-tuned cross-encoder on the graded set.
+**4. What would you do differently?**
+Measure before tuning. I skipped fusion tuning because its precondition — beat dense/RRF — was never met, which saved a week of tuning a blend that loses. Earlier, I'd also normalize Arabic queries (diacritic-insensitive matching) before building the index, since Arabic currently returns near-zero signal. And I'd route per language only with approval: en → rerank is a candidate, not a default.
 
-**How would this scale to production?** Async embedding pipelines, per-language indices, streaming answers, and tracing per-turn — the FastAPI boundary already isolates the pipeline for that.
+**5. How does it scale?**
+The corpus is indexed in Qdrant with dense E5 and sparse BM25 over source-balanced pools, built by `build_index.py`; retrieval, fusion, and the opt-in reranker are separate, swappable stages behind one retriever interface, so each scales independently. Conversation state is per-session. The current limit is corpus quality (kitab dilution in dense top-10), not infrastructure.
 
-## Live demo fallback (if asked on a call)
+## Live-demo fallback checklist
 
-```powershell
-docker compose up -d qdrant ollama
-$env:OPENAI_BASE_URL="http://localhost:11434/v1"; $env:OPENAI_API_KEY="ollama"; $env:RAG_MODEL="qwen3.5:4b"
-uv run python scripts/ask_cli.py --question "Berapa ukuran zakat fitrah yang harus dikeluarkan?" --verbose
-```
+No recorded demo exists for this branch, so walk the real tooling instead:
 
-Then show a follow-up in the same conversation ("Kalau dibayar dengan uang?") and the refusal gate (ask about "Fathul Qarib").
+1. Point at the W6 report and the `evaluation/results/v2/week6/*-summary.csv` tables — walk the A/B/C/D nDCG@10 verdict live.
+2. Run `scripts/validate_sources.py` to show source validation against the raw files.
+3. Run `scripts/build_index.py` (or show its config) to show how the Qdrant collection is built.
+4. Run `scripts/evaluate_retrieval.py --fusion/--rerank` variants to reproduce a row of the matrix.
+5. Run `scripts/evaluate_conversations.py` to show conversation-pipeline handling of follow-ups.
+6. Close on the next step: W7 answer & verification (evidence-only answers, claim verifier, citation validator).

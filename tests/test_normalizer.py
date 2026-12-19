@@ -1,47 +1,81 @@
-import pytest
+import json
+from pathlib import Path
 
-from app.indexing.normalizer import build_payload
-from app.models.document import NormalizedDocument
+from app.adapters.registry import load_registry
+from app.indexing.normalizer import normalize_sources
 
-
-def _doc(**overrides):
-    base = dict(
-        source_id="quran:2:183",
-        source_type="quran",
-        source_name="Al-Quran",
-        reference="QS. Al-Baqarah [2]:183",
-        arabic="يَا أَيُّهَا الَّذِينَ آمَنُوا",
-        indonesian="Wahai orang-orang yang beriman",
-        english=None,
-        search_text="Al-Quran\nQS. Al-Baqarah [2]:183\nArabic: ...\nIndonesian: ...",
-        metadata={"surah_id": 2},
-    )
-    base.update(overrides)
-    return NormalizedDocument(**base)
+ROOT = Path("tests/fixtures/source_truth")
 
 
-def test_build_payload_exact_keys():
-    payload = build_payload(_doc(), source_key="quran_id", raw_locator={"file": "quran-uthmani-id.json", "surah_id": 2, "verse_id": 183})
-    assert list(payload.keys()) == [
-        "source_key", "source_id", "source_type", "source_name", "reference",
-        "arabic", "indonesian", "english", "search_text", "metadata", "raw_locator",
-    ]
-    assert payload["source_key"] == "quran_id"
-    assert payload["source_id"] == "quran:2:183"
-    assert payload["raw_locator"] == {"file": "quran-uthmani-id.json", "surah_id": 2, "verse_id": 183}
-    assert payload["metadata"] == {"surah_id": 2}
+def _config(tmp_path: Path) -> Path:
+    cfg = {"sources": [
+        {"id": "quran_id", "type": "quran", "adapter": "QuranAdapter",
+         "path": "quran-fixture-id.json", "language": "id", "enabled": True},
+        {"id": "quran_en", "type": "quran", "adapter": "QuranAdapter",
+         "path": "quran-fixture-en.json", "language": "en", "enabled": True},
+        {"id": "bukhari", "type": "hadith", "adapter": "BukhariAdapter",
+         "path_glob": "hadist/bukhari/bukhari_*.json", "enabled": True},
+        {"id": "fathul_qarib", "type": "kitab", "adapter": "FathulQaribAdapter", "enabled": False},
+    ]}
+    p = tmp_path / "sources.json"
+    p.write_text(json.dumps(cfg), encoding="utf-8")
+    return p
 
 
-def test_build_payload_does_not_mutate_input():
-    doc = _doc()
-    metadata = doc.metadata
-    locator = {"file": "x"}
-    payload = build_payload(doc, source_key="quran_id", raw_locator=locator)
-    payload["metadata"]["extra"] = True
-    payload["raw_locator"]["extra"] = True
-    assert "extra" not in metadata and "extra" not in locator
+def _docs(tmp_path):
+    return list(normalize_sources(load_registry(_config(tmp_path), ROOT)))
 
 
-def test_build_payload_rejects_empty_search_text():
-    with pytest.raises(ValueError):
-        build_payload(_doc(search_text="   "), source_key="quran_id", raw_locator={})
+def test_quran_merged_one_doc_per_ayat_with_both_translations(tmp_path):
+    docs = _docs(tmp_path)
+    quran = [d for d in docs if d.source_type == "quran"]
+    assert len(quran) == 3  # 3 unique ayat, not 6
+    first = [d for d in quran if d.source_id == "quran:1:1"][0]
+    assert first.indonesian is not None and first.english is not None
+    assert first.reference == "QS. Al-Fatihah[1]:1"
+    assert first.sources == ["quran_en", "quran_id"]
+    assert isinstance(first.raw_locator, list)
+    assert first.raw_locator[0]["file"] == "quran-fixture-id.json"
+    assert first.raw_locator[1]["file"] == "quran-fixture-en.json"
+    assert first.metadata["languages"] == ["en", "id"]
+    assert "language" not in first.metadata
+
+
+def test_bukhari_passthrough(tmp_path):
+    docs = _docs(tmp_path)
+    suffix = [d for d in docs if d.metadata.get("primary_reference") == "690b"][0]
+    assert suffix.source_type == "hadith"
+    assert suffix.sources == ["bukhari"]
+    assert isinstance(suffix.raw_locator, dict)
+    assert suffix.indonesian and suffix.english
+
+
+def test_search_text_follows_quran_template(tmp_path):
+    doc = [d for d in _docs(tmp_path) if d.source_id == "quran:2:183"][0]
+    lines = doc.search_text.splitlines()
+    assert lines[0] == "Al-Quran QS. Al-Baqarah[2]:183"
+    assert lines[1] == "Surah: Al-Baqarah"
+    assert lines[2] == f"Arabic: {doc.arabic}"
+    assert lines[3] == f"Indonesian: {doc.indonesian}"
+    assert lines[4] == f"English: {doc.english}"
+
+
+def test_search_text_follows_bukhari_template_with_clean_reference(tmp_path):
+    doc = [d for d in _docs(tmp_path) if d.metadata.get("primary_reference") == "690b"][0]
+    lines = doc.search_text.splitlines()
+    assert lines[0] == "Sahih al-Bukhari 690b"
+    assert lines[1] == f"Arabic: {doc.arabic}"
+    assert lines[2] == f"Indonesian: {doc.indonesian}"
+    assert lines[3] == f"English: {doc.english}"
+
+
+def test_per_language_fields_are_raw_text_only(tmp_path):
+    for doc in _docs(tmp_path):
+        assert doc.search_ar == doc.arabic
+        assert doc.search_id == (doc.indonesian or "")
+        assert doc.search_en == (doc.english or "")
+        assert "Surah:" not in doc.search_id and "Al-Quran" not in doc.search_ar
+
+
+def test_all_indexed_docs_have_search_text(tmp_path):
+    assert all(d.search_text for d in _docs(tmp_path))

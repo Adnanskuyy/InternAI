@@ -1,0 +1,16 @@
+name,score,ok,total
+citation_correctness,1.000,2,2
+claim_support_rate,0.000,0,2
+refusal_correctness,0.600,3,5
+recall_at_10,0.000,0,2
+manifest.model,qwen3.5:4b,,
+manifest.collection,islamic-sources-v3-kitab,,
+manifest.mode,dense,,
+manifest.top_k,10,,
+manifest.ids,"Q01,Q03,Q26,Q27,Q29,Q30",,
+manifest.limit,,,
+manifest.languages,,,
+manifest.skip_claim_verify,False,,
+manifest.questions,evaluation/questions.json,,
+manifest.rows,6,,
+manifest.timestamp,2026-12-13T16:07:28+00:00,,

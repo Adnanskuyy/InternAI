@@ -1,0 +1,26 @@
+# Keep the build context lean: the API image needs only app/, scripts/,
+# config/, pyproject.toml, uv.lock and the two evaluation files below.
+# source_truth/ is indexing input, not API runtime input; docs/ and tests/
+# never ship.
+.git
+.gitignore
+.venv
+.pytest_cache
+.worktrees
+data/
+docs/
+evaluation/
+tests/
+source_truth/
+__pycache__/
+**/__pycache__/
+*.pyc
+Dockerfile
+docker-compose.yml
+.env
+
+# Exception: scripts/evaluate_retrieval.py imports evaluation.metrics at module
+# level, and scripts/run_api.py imports build_retriever from it — without these
+# two files the API container dies on start-up with ModuleNotFoundError.
+!evaluation/__init__.py
+!evaluation/metrics.py

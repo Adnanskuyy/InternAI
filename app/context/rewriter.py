@@ -1,89 +1,81 @@
+from __future__ import annotations
+
 import re
+from dataclasses import dataclass
 from typing import Protocol
 
-from pydantic import BaseModel
-
-from app.context.classifier import TOPIC_EN_LABELS, Classification
-from app.context.resolver import ResolutionOutcome
+from app.context.resolver import KIND_ANAPHORIC, ResolutionOutcome
 from app.context.state import ConversationState
 
-_CONDITIONAL_MARKERS = re.compile(r"\b(kalau|jika|apabila|when|if)\b", re.IGNORECASE)
+_CONDITIONAL_MARKERS = ("kalau", "jika", "apabila", "if")
+_TRAILING = "؟?!.,:; \t"
 
 
-def normalize_standalone(text: str) -> str:
-    return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", "", text.lower())).strip()
-
-
-class RewriteResult(BaseModel):
-    standalone_question: str | None = None
-    used_rule: str | None = None
-    confidence: float = 1.0
+@dataclass(frozen=True)
+class RewriteResult:
+    standalone_question: str | None
+    used_rule: str | None
+    confidence: float
 
 
 class Rewriter(Protocol):
     def rewrite(
         self,
         question: str,
-        outcome: ResolutionOutcome,
-        classification: Classification,
-        state: ConversationState,
+        resolution: ResolutionOutcome,
+        state: ConversationState | None,
+        language: str,
     ) -> RewriteResult: ...
+
+
+def _strip_trailing(text: str) -> str:
+    return text.strip().rstrip(_TRAILING).strip()
+
+
+def _prev_stem(previous: str) -> str:
+    stem = _strip_trailing(previous)
+    lowered = stem.lower()
+    cut = len(stem)
+    for marker in _CONDITIONAL_MARKERS:
+        match = re.search(rf"\b{re.escape(marker)}\b", lowered)
+        if match is not None:
+            cut = min(cut, match.start())
+    return _strip_trailing(stem[:cut])
+
+
+def _strip_opener(question: str, cue: str | None) -> str:
+    text = question.strip()
+    if cue and text.lower().startswith(cue):
+        text = text[len(cue) :]
+    return _strip_trailing(text)
+
+
+def normalize_standalone(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().lower()).rstrip("؟?!.").strip()
 
 
 class RuleBasedRewriter:
     def rewrite(
         self,
         question: str,
-        outcome: ResolutionOutcome,
-        classification: Classification,
-        state: ConversationState,
+        resolution: ResolutionOutcome,
+        state: ConversationState | None,
+        language: str,
     ) -> RewriteResult:
-        if outcome.resolution_kind == "anaphoric":
-            return self._rewrite_anaphoric(question, outcome, classification, state)
-        if outcome.resolution_kind == "evidence_reference":
-            return RewriteResult(standalone_question=None, used_rule="evidence_reference")
-        return RewriteResult(standalone_question=None, used_rule="pass_through")
-
-    def _prev_stem(self, prev_question: str) -> str:
-        text = prev_question.strip().rstrip("? !.؟")
-        m = _CONDITIONAL_MARKERS.search(text)
-        if m:
-            return text[: m.start()].strip()
-        return text
-
-    def _rewrite_anaphoric(
-        self,
-        question: str,
-        outcome: ResolutionOutcome,
-        classification: Classification,
-        state: ConversationState,
-    ) -> RewriteResult:
-        prev = state.turns[-1]
-        if outcome.condition is None:
-            if prev.language == "id":
-                base = self._prev_stem(prev.raw_question)
-            else:
-                base = prev.raw_question.strip().rstrip("؟?!. ")
-            return RewriteResult(
-                standalone_question=base,
-                used_rule="anaphora:ellipsis",
-            )
-        condition = outcome.condition.strip().rstrip("? !.؟")
-        if prev.language == "en":
-            topic = classification.topic or state.active_topic
-            topic_label = TOPIC_EN_LABELS.get(topic or "", "this matter")
-            return RewriteResult(
-                standalone_question=f"What is the ruling on {topic_label} if {condition}?",
-                used_rule="anaphora:en",
-            )
-        if prev.language == "ar":
-            base = prev.raw_question.strip().rstrip("؟?!. ")
-            return RewriteResult(
-                standalone_question=f"{base} إذا {condition}؟",
-                used_rule="anaphora:ar_fallback",
-            )
-        stem = self._prev_stem(prev.raw_question)
-        return RewriteResult(
-            standalone_question=f"{stem} apabila {condition}?",
-            used_rule="anaphora:id",
-        )
+        if resolution.resolution_kind != KIND_ANAPHORIC:
+            return RewriteResult(None, None, 1.0)
+        if state is None or not state.turns:
+            return RewriteResult(None, None, 0.0)
+        condition = _strip_opener(question, resolution.matched_cue)
+        stem = _prev_stem(state.turns[-1].question)
+        if not condition or not stem:
+            return RewriteResult(None, None, 0.0)
+        if language == "en":
+            template, rule = "{stem} if {condition}?", "en_if_condition"
+        elif language == "ar":
+            template, rule = "{stem} إذا {condition}؟", "ar_iza_condition"
+        elif language == "id":
+            template, rule = "{stem} apabila {condition}?", "id_apabila_condition"
+        else:
+            return RewriteResult(None, None, 0.0)
+        return RewriteResult(template.format(stem=stem, condition=condition), rule, 1.0)

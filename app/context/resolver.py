@@ -1,119 +1,153 @@
+from __future__ import annotations
+
 import re
+from dataclasses import dataclass
 
-from pydantic import BaseModel, Field
-
-from app.context.classifier import Classification
 from app.context.state import ConversationState
+from app.rag.query_analyzer import QueryAnalysis
 
-_HADITH_WORDS = ("hadis", "hadits", "hadith", "حديث", "سنة")
-_AYAT_WORDS = ("ayat", "verse", "آية", "سورة", "surat", "surah", "quran", "q.s")
-_BACK_WORDS = (
-    "tadi", "tersebut", "itu", "sebelumnya", "barusan",
-    "earlier", "before", "above", "previous", "mentioned", "quoted",
-    "السابق", "السابقة", "المذكور",
+KIND_FIRST_TURN = "first_turn"
+KIND_ANAPHORIC = "anaphoric"
+KIND_EVIDENCE_REFERENCE = "evidence_reference"
+KIND_CONTEXT_SWITCH = "context_switch"
+KIND_STANDALONE = "standalone"
+
+REFERENCE_HADIS = "hadis"
+REFERENCE_AYAT = "ayat"
+REFERENCE_GENERIC = "generic"
+
+_HADIS_CUES = ("hadis", "hadits", "hadith", "sunnah")
+_AYAT_CUES = ("ayat", "ayah", "verse", "quran", "qur'an", "al-qur'an", "surat", "surah")
+_DEICTIC = ("tadi", "tersebut", "itu", "barusan", "sebelumnya", "mentioned")
+_GENERIC_CUES = ("yang tadi", "yg tadi", "tersebut tadi", "tadi itu")
+_ANAPHORIC_ID = (
+    "bagaimana kalau",
+    "bagaimana jika",
+    "kalau begitu",
+    "bagaimana dengan",
+    "dan jika",
+    "kalau",
+    "jika",
+    "apabila",
+    "lalu",
+    "kemudian",
 )
-
-_ANAPHORIC_CUES = (
-    "bagaimana kalau", "kalau begitu", "bagaimana dengan",
-    "what if", "what about", "how about",
-    "dan jika", "kalau", "lalu", "kemudian", "jika", "apabila",
-    "and if", "if", "then",
-    "ماذا لو", "كيف لو", "فماذا", "ولو", "ثم",
+_ANAPHORIC_EN = ("what if", "and if", "how about", "what about", "if ", "then ")
+_ANAPHORIC_AR = ("ماذا لو", "وإذا", "إذا", "ثم", "طيب")
+_QUESTION_WORDS = (
+    "apa", "bagaimana", "berapa", "siapa", "mengapa", "kenapa",
+    "what", "how", "why", "which",
+    "ما", "ماذا", "كيف", "لماذا",
 )
-
-_QUESTION_WORDS = {
-    "apa", "apakah", "bagaimana", "mengapa", "kenapa", "siapa", "kapan",
-    "berapa", "dimana", "mana",
-    "what", "how", "why", "who", "when", "where", "which",
-    "ما", "كيف", "لماذا", "من", "متى", "أين", "هل",
-}
-
-_PREFIX_BY_SOURCE_TYPE = {"hadis": "bukhari:", "ayat": "quran:", "generic": None}
+_DEICTIC_WINDOW = 60
+_BOUNDARY_RE = re.compile(r"[?!.,\n]")
+_LEADING_STRIP = "\"'«»… \t"
 
 
-def _contains(question: str, word: str) -> bool:
-    if re.search(r"[\u0600-\u06FF]", word):
-        return word in question
-    return re.search(rf"(?:^|\W){re.escape(word)}(?:$|\W)", question, re.IGNORECASE) is not None
-
-
-class EvidenceReference(BaseModel):
-    source_type: str
-    cue_text: str
-
-
-class ResolutionOutcome(BaseModel):
+@dataclass(frozen=True)
+class ResolutionOutcome:
     is_follow_up: bool
-    evidence_reference: EvidenceReference | None = None
     resolution_kind: str
-    resolved_evidence_ids: list[str] = Field(default_factory=list)
-    condition: str | None = None
+    reference_type: str | None = None
+    resolved_evidence_ids: tuple[str, ...] = ()
+    matched_cue: str | None = None
+
+
+def _has_latin_word(text: str, word: str) -> bool:
+    return re.search(rf"\b{re.escape(word)}\b", text) is not None
+
+
+def _deictic_after(question: str, position: int) -> str | None:
+    window = question[position : position + _DEICTIC_WINDOW]
+    boundary = _BOUNDARY_RE.search(window)
+    if boundary is not None:
+        window = window[: boundary.start()]
+    for cue in _DEICTIC:
+        if _has_latin_word(window, cue):
+            return cue
+    return None
+
+
+def _match_evidence_reference(question: str) -> tuple[str | None, str | None]:
+    lowered = question.lower()
+    for reference_type, cues in (
+        (REFERENCE_HADIS, _HADIS_CUES),
+        (REFERENCE_AYAT, _AYAT_CUES),
+    ):
+        for cue in cues:
+            match = re.search(rf"\b{re.escape(cue)}\b", lowered)
+            if match is None:
+                continue
+            if _deictic_after(lowered, match.end()) is not None:
+                return reference_type, cue
+    for cue in _GENERIC_CUES:
+        if cue in lowered:
+            return REFERENCE_GENERIC, cue
+    return None, None
+
+
+def _match_anaphoric_opener(question: str) -> str | None:
+    lowered = question.strip().lower().lstrip(_LEADING_STRIP)
+    for cue in _ANAPHORIC_ID + _ANAPHORIC_EN + _ANAPHORIC_AR:
+        if lowered.startswith(cue):
+            return cue
+    return None
+
+
+def _has_question_word(question: str) -> bool:
+    lowered = question.lower()
+    return any(
+        word in lowered if re.search(r"[\u0600-\u06FF]", word) else _has_latin_word(lowered, word)
+        for word in _QUESTION_WORDS
+    )
+
+
+def _is_ellipsis(question: str, classification: QueryAnalysis) -> bool:
+    if classification.topic is not None:
+        return False
+    if len(question.split()) > 4:
+        return False
+    return _has_question_word(question)
+
+
+def _filter_ids(evidence_ids: list[str], reference_type: str | None) -> tuple[str, ...]:
+    if reference_type == REFERENCE_HADIS:
+        prefix = "bukhari:"
+    elif reference_type == REFERENCE_AYAT:
+        prefix = "quran:"
+    else:
+        prefix = ""
+    return tuple(source_id for source_id in evidence_ids if source_id.startswith(prefix))
 
 
 class ContextResolver:
     def resolve(
         self,
         question: str,
-        state: ConversationState,
-        *,
-        classification: Classification | None = None,
+        state: ConversationState | None,
+        classification: QueryAnalysis,
     ) -> ResolutionOutcome:
-        if not state.turns:
-            return ResolutionOutcome(is_follow_up=False, resolution_kind="first_turn")
-        ref = self._evidence_reference(question)
-        if ref is not None and state.last_evidence_ids:
-            prefix = _PREFIX_BY_SOURCE_TYPE[ref.source_type]
-            ids = [i for i in state.last_evidence_ids if prefix is None or i.startswith(prefix)]
+        if state is None or not state.turns:
+            return ResolutionOutcome(False, KIND_FIRST_TURN)
+
+        reference_type, cue = _match_evidence_reference(question)
+        if reference_type is not None:
             return ResolutionOutcome(
                 is_follow_up=True,
-                evidence_reference=ref,
-                resolution_kind="evidence_reference",
-                resolved_evidence_ids=ids,
+                resolution_kind=KIND_EVIDENCE_REFERENCE,
+                reference_type=reference_type,
+                resolved_evidence_ids=_filter_ids(state.last_evidence_ids, reference_type),
+                matched_cue=cue,
             )
-        condition = self._anaphoric_condition(question)
-        if condition is not None:
-            return ResolutionOutcome(
-                is_follow_up=True, resolution_kind="anaphoric", condition=condition
-            )
-        if self._is_ellipsis(question, classification):
-            return ResolutionOutcome(is_follow_up=True, resolution_kind="anaphoric")
-        if classification is not None and classification.intent == "context_switch":
-            return ResolutionOutcome(is_follow_up=False, resolution_kind="context_switch")
-        return ResolutionOutcome(is_follow_up=False, resolution_kind="standalone")
 
-    def _evidence_reference(self, question: str) -> EvidenceReference | None:
-        q = question.lower()
-        source_type = None
-        for word in _HADITH_WORDS:
-            if _contains(q, word):
-                source_type = "hadis"
-                break
-        if source_type is None:
-            for word in _AYAT_WORDS:
-                if _contains(q, word):
-                    source_type = "ayat"
-                    break
-        if source_type is None:
-            return None
-        for word in _BACK_WORDS:
-            if _contains(q, word):
-                return EvidenceReference(source_type=source_type, cue_text=word)
-        return None
+        cue = _match_anaphoric_opener(question)
+        if cue is not None:
+            return ResolutionOutcome(True, KIND_ANAPHORIC, matched_cue=cue)
 
-    def _anaphoric_condition(self, question: str) -> str | None:
-        q = question.strip()
-        for cue in _ANAPHORIC_CUES:
-            pattern = rf"^{re.escape(cue)}\b" if cue.isascii() else rf"^{re.escape(cue)}"
-            m = re.match(pattern, q, re.IGNORECASE)
-            if m:
-                rest = q[m.end():].strip().rstrip("?!.؟ ")
-                return rest or None
-        return None
+        if _is_ellipsis(question, classification):
+            return ResolutionOutcome(True, KIND_ANAPHORIC)
 
-    def _is_ellipsis(self, question: str, classification: Classification | None) -> bool:
-        tokens = [t for t in re.split(r"\W+", question.lower().strip("? !.؟")) if t]
-        if len(tokens) > 4:
-            return False
-        if any(t in _QUESTION_WORDS for t in tokens):
-            return False
-        return classification is None or classification.topic is None
+        if classification.topic is not None and classification.topic != state.active_topic:
+            return ResolutionOutcome(False, KIND_CONTEXT_SWITCH)
+
+        return ResolutionOutcome(False, KIND_STANDALONE)

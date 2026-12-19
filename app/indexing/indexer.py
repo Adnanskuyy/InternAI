@@ -1,135 +1,130 @@
-import re
 import uuid
-from collections.abc import Iterator
 from dataclasses import dataclass, field
-from pathlib import Path
+from typing import Iterable
 
-from qdrant_client import QdrantClient, models
+from qdrant_client import QdrantClient
+from qdrant_client.models import (
+    Distance,
+    Modifier,
+    PointStruct,
+    PayloadSchemaType,
+    SparseVector,
+    SparseVectorParams,
+    VectorParams,
+)
 
-from app.adapters.factory import get_adapter
-from app.indexing.embedding import passage_prefix
-from app.indexing.normalizer import build_payload
-from app.models.document import NormalizedDocument
+from app.indexing.embedding import DenseEncoder, SparseEncoder
+from app.indexing.normalizer import IndexedDocument
 
-_QURAN_ID_RE = re.compile(r"^quran:(\d+):(\d+)$")
-_BUKHARI_ID_RE = re.compile(r"^bukhari:book-(\d+):row-(\d+)$")
+LANGS = ("ar", "id", "en")
+ID_NAMESPACE = uuid.NAMESPACE_URL
 
 
-def make_point_id(source_key: str, source_id: str) -> uuid.UUID:
-    return uuid.uuid5(uuid.NAMESPACE_URL, f"{source_key}:{source_id}")
-
-
-def make_raw_locator(doc: NormalizedDocument, *, file: str) -> dict:
-    m = _QURAN_ID_RE.match(doc.source_id)
-    if m:
-        return {"file": file, "surah_id": int(m.group(1)), "verse_id": int(m.group(2))}
-    m = _BUKHARI_ID_RE.match(doc.source_id)
-    if m:
-        return {"file": file, "row_no": int(m.group(2))}
-    raise ValueError(f"cannot build raw_locator for {doc.source_id!r}")
+def point_id(source_id: str) -> str:
+    return str(uuid.uuid5(ID_NAMESPACE, f"islamic-rag:{source_id}"))
 
 
 @dataclass
 class IndexStats:
-    counts: dict[str, int] = field(default_factory=dict)
-    total: int = 0
+    points: int = 0
+    dense_counts: dict[str, int] = field(default_factory=dict)
+    sparse_counts: dict[str, int] = field(default_factory=dict)
 
 
-class Indexer:
-    def __init__(self, client, *, collection: str, vector_size: int, distance: str = "Cosine"):
-        self.client = client
-        self.collection = collection
-        self.vector_size = vector_size
-        self.distance = distance
-
-    def ensure_collection(self, *, rebuild: bool = False) -> None:
-        exists = self.client.collection_exists(self.collection)
-        if exists and not rebuild:
-            return
-        if exists:
-            self.client.delete_collection(self.collection)
-        distance = getattr(models.Distance, self.distance.upper(), models.Distance.COSINE)
-        self.client.create_collection(
-            collection_name=self.collection,
+def ensure_collection(
+    client: QdrantClient, name: str, dense_dim: int, recreate: bool = True
+) -> None:
+    if recreate and client.collection_exists(name):
+        client.delete_collection(name)
+    if not client.collection_exists(name):
+        client.create_collection(
+            collection_name=name,
             vectors_config={
-                "dense": models.VectorParams(size=self.vector_size, distance=distance),
+                f"dense_{lang}": VectorParams(size=dense_dim, distance=Distance.COSINE)
+                for lang in LANGS
             },
-            sparse_vectors_config={"sparse": models.SparseVectorParams()},
+            sparse_vectors_config={
+                f"sparse_{lang}": SparseVectorParams(modifier=Modifier.IDF)
+                for lang in LANGS
+            },
         )
-        for fname in ("source_type", "source_key", "source_id", "reference", "metadata.primary_reference"):
-            try:
-                self.client.create_payload_index(
-                    collection_name=self.collection,
-                    field_name=fname,
-                    field_schema=models.PayloadSchemaType.KEYWORD,
-                )
-            except ValueError:
-                pass
+    payload_schema = client.get_collection(name).payload_schema
+    for field_name in ("source_type", "sources"):
+        if field_name not in payload_schema:
+            client.create_payload_index(
+                name, field_name=field_name, field_schema=PayloadSchemaType.KEYWORD
+            )
 
-    def count(self) -> int:
-        return self.client.count(self.collection, exact=True).count
 
-    def build(self, sources, embedder, *, sparse_encoder=None, rebuild=False, batch_size=32, progress=None) -> IndexStats:
-        self.ensure_collection(rebuild=rebuild)
-        stats = IndexStats()
-        for entry in sources:
-            source_key = entry["id"]
-            paths = self._resolve_paths(Path(entry.get("path", "")), entry.get("path_glob"))
-            errors = self._validate(paths, entry)
-            if errors:
-                raise RuntimeError(f"{source_key}: validation failed:\n" + "\n".join(errors))
-            chunk: list[tuple] = []
-            done = 0
-            for doc in self._iter_all(paths, entry):
-                chunk.append((doc, self._file_for(doc, entry, paths)))
-                if len(chunk) >= batch_size:
-                    self._upsert_chunk(chunk, source_key, embedder, sparse_encoder, batch_size)
-                    done += len(chunk)
-                    chunk = []
-                    if progress:
-                        progress(source_key, done, done)
-            if chunk:
-                self._upsert_chunk(chunk, source_key, embedder, sparse_encoder, batch_size)
-                done += len(chunk)
-                if progress:
-                    progress(source_key, done, done)
-            stats.counts[source_key] = done
-        stats.total = self.count()
-        return stats
+def index_documents(
+    client: QdrantClient,
+    name: str,
+    docs: Iterable[IndexedDocument],
+    dense: DenseEncoder,
+    sparse: SparseEncoder,
+    batch_size: int = 256,
+    recreate: bool = True,
+) -> IndexStats:
+    ensure_collection(client, name, dense.dim, recreate=recreate)
+    stats = IndexStats(
+        dense_counts={f"dense_{lang}": 0 for lang in LANGS},
+        sparse_counts={f"sparse_{lang}": 0 for lang in LANGS},
+    )
+    batch: list[IndexedDocument] = []
+    for doc in docs:
+        batch.append(doc)
+        if len(batch) >= batch_size:
+            _upsert(client, name, batch, dense, sparse, stats)
+            batch = []
+    if batch:
+        _upsert(client, name, batch, dense, sparse, stats)
+    return stats
 
-    def _upsert_chunk(self, chunk, source_key, embedder, sparse_encoder, batch_size) -> None:
-        docs = [doc for doc, _ in chunk]
-        dense = embedder.encode([passage_prefix(d.search_text) for d in docs], batch_size=batch_size)
-        sparse = sparse_encoder.encode_documents([d.search_text for d in docs], batch_size=batch_size) if sparse_encoder else None
-        points = []
-        for i, (doc, file) in enumerate(chunk):
-            vector = {"dense": dense[i]}
-            if sparse is not None:
-                vector["sparse"] = sparse[i]
-            payload = build_payload(doc, source_key, make_raw_locator(doc, file=file))
-            points.append(models.PointStruct(id=make_point_id(source_key, doc.source_id), vector=vector, payload=payload))
-        self.client.upsert(collection_name=self.collection, points=points)
 
-    def _resolve_paths(self, path: Path, path_glob: str | None) -> list[Path]:
-        if path_glob:
-            return sorted(Path("source_truth").glob(path_glob))
-        return [Path("source_truth") / path]
+def _upsert(
+    client: QdrantClient,
+    name: str,
+    batch: list[IndexedDocument],
+    dense: DenseEncoder,
+    sparse: SparseEncoder,
+    stats: IndexStats,
+) -> None:
+    lang_positions = {
+        lang: [i for i, doc in enumerate(batch) if getattr(doc, f"search_{lang}")]
+        for lang in LANGS
+    }
+    dense_by_pos: dict[int, dict[str, list[float]]] = {}
+    sparse_by_pos: dict[int, dict[str, SparseVector]] = {}
+    for lang, positions in lang_positions.items():
+        texts = [getattr(batch[i], f"search_{lang}") for i in positions]
+        dense_out = dense.embed(texts)
+        sparse_out = sparse.encode(texts)
+        if len(dense_out) != len(texts):
+            raise ValueError(
+                f"dense encoder {dense.model_name} returned {len(dense_out)} vectors "
+                f"for {len(texts)} {lang} texts"
+            )
+        if len(sparse_out) != len(texts):
+            raise ValueError(
+                f"sparse encoder {sparse.model_name} returned {len(sparse_out)} encodings "
+                f"for {len(texts)} {lang} texts"
+            )
+        for i, dvec, svec in zip(positions, dense_out, sparse_out):
+            dense_by_pos.setdefault(i, {})[f"dense_{lang}"] = dvec
+            sparse_by_pos.setdefault(i, {})[f"sparse_{lang}"] = svec
+        stats.dense_counts[f"dense_{lang}"] += len(positions)
+        stats.sparse_counts[f"sparse_{lang}"] += len(positions)
+    points = [
+        PointStruct(
+            id=point_id(doc.source_id),
+            vector={**dense_by_pos.get(i, {}), **sparse_by_pos.get(i, {})},
+            payload=doc.model_dump(),
+        )
+        for i, doc in enumerate(batch)
+    ]
+    client.upsert(collection_name=name, points=points, wait=True)
+    stats.points += len(batch)
 
-    def _validate(self, paths, entry) -> list[str]:
-        adapter = get_adapter(entry, book_file_no=0)
-        errors = []
-        for p in paths:
-            errors.extend(adapter.validate_raw(p))
-        return errors
 
-    def _iter_all(self, paths, entry) -> Iterator[NormalizedDocument]:
-        for p in paths:
-            m = re.search(r"bukhari_(\d+)\.json$", p.name)
-            book_file_no = int(m.group(1)) if m else 0
-            adapter = get_adapter(entry, book_file_no=book_file_no)
-            yield from adapter.iter_documents(p)
-
-    def _file_for(self, doc, entry, paths) -> str:
-        if doc.source_type == "hadith":
-            return f"bukhari_{doc.metadata['book_file_no']}.json"
-        return paths[0].name
+def validate_index(client: QdrantClient, name: str, expected_points: int) -> bool:
+    return client.count(collection_name=name, exact=True).count == expected_points

@@ -1,299 +1,239 @@
-# tests/test_llm_client.py
+from types import SimpleNamespace
+
+import httpx
+import openai
 import pytest
 
-import app.rag.llm as llm_module
-from app.rag.llm import OpenAICompatibleClient, AnswerGenerationError
+from app.rag import llm
+from app.rag.llm import LLMTransportError, OpenAICompatibleClient
 
 
-class _FakeMessage:
-    def __init__(self, content="hello"):
-        self.content = content
-
-
-class _FakeChoice:
-    def __init__(self, content="hello"):
-        self.message = _FakeMessage(content)
-
-
-class _FakeResponse:
-    def __init__(self, content="hello"):
-        self.choices = [_FakeChoice(content)]
-
-
-class _FakeCreate:
-    def __init__(self, response=None, error=None):
-        self.response = response
-        self.error = error
-        self.kwargs = None
-
-    def __call__(self, **kwargs):
-        self.kwargs = kwargs
-        if self.error:
-            raise self.error
-        return self.response
-
-
-class _FakeOpenAI:
-    def __init__(self, create):
-        self.chat = type("Chat", (), {"completions": type("C", (), {"create": create})()})()
-
-
-def _client(create):
-    c = OpenAICompatibleClient(api_key="test", base_url="http://localhost:0/v1", model="m")
-    c._client = _FakeOpenAI(create)
-    return c
-
-
-def test_complete_passes_expected_args():
-    create = _FakeCreate(response=_FakeResponse())
-    client = _client(create)
-    assert client.complete([{"role": "user", "content": "hi"}]) == "hello"
-    assert create.kwargs["model"] == "m"
-    assert create.kwargs["temperature"] == 0
-    assert create.kwargs["messages"] == [
-        {"role": "system", "content": "/no_think"},
-        {"role": "user", "content": "hi"},
-    ]
-    assert create.kwargs["response_format"] == {"type": "json_object"}
-    assert create.kwargs["max_tokens"] == 8192
-
-
-def test_complete_appends_no_think_to_system_message():
-    create = _FakeCreate(response=_FakeResponse())
-    client = _client(create)
-    client.complete(
-        [{"role": "system", "content": "You are helpful."}, {"role": "user", "content": "hi"}]
-    )
-    assert create.kwargs["messages"] == [
-        {"role": "system", "content": "You are helpful.\n/no_think"},
-        {"role": "user", "content": "hi"},
-    ]
-
-
-def test_complete_no_think_disabled_keeps_messages():
-    create = _FakeCreate(response=_FakeResponse())
-    client = _client(create)
-    client.no_think = False
-    client.complete([{"role": "user", "content": "hi"}])
-    assert create.kwargs["messages"] == [{"role": "user", "content": "hi"}]
-
-
-def test_json_mode_false_omits_response_format():
-    create = _FakeCreate(response=_FakeResponse())
-    client = _client(create)
-    client.json_mode = False
-    client.complete([])
-    assert "response_format" not in create.kwargs
-
-
-def test_transport_error_wrapped():
-    create = _FakeCreate(error=RuntimeError("boom"))
-    client = _client(create)
-    with pytest.raises(AnswerGenerationError):
-        client.complete([])
-
-
-def test_empty_content_raises():
-    create = _FakeCreate(response=_FakeResponse(content=""))
-    client = _client(create)
-    with pytest.raises(AnswerGenerationError):
-        client.complete([])
-
-
-def test_from_env(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.setenv("OPENAI_BASE_URL", "http://localhost:1/v1")
-    monkeypatch.setenv("RAG_MODEL", "model-x")
-    c = OpenAICompatibleClient.from_env()
-    assert c.api_key == "k"
-    assert c.base_url == "http://localhost:1/v1"
-    assert c.model == "model-x"
-
-
-def test_from_env_defaults(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
-    monkeypatch.delenv("RAG_MODEL", raising=False)
-    c = OpenAICompatibleClient.from_env()
-    assert c.base_url == "https://api.openai.com/v1"
-    assert c.model == "gpt-4o-mini"
-
-
-def test_from_env_requires_key(monkeypatch):
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    with pytest.raises(ValueError):
-        OpenAICompatibleClient.from_env()
-
-
-def test_from_env_json_mode_default_true(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.delenv("RAG_JSON_MODE", raising=False)
-    c = OpenAICompatibleClient.from_env()
-    assert c.json_mode is True
-
-
-def test_from_env_json_mode_disabled(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.setenv("RAG_JSON_MODE", "false")
-    c = OpenAICompatibleClient.from_env()
-    assert c.json_mode is False
-
-
-def test_from_env_json_mode_case_insensitive(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.setenv("RAG_JSON_MODE", "OFF")
-    c = OpenAICompatibleClient.from_env()
-    assert c.json_mode is False
-
-
-def test_from_env_timeout_default(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.delenv("RAG_TIMEOUT", raising=False)
-    c = OpenAICompatibleClient.from_env()
-    assert c.timeout == 1800.0
-
-
-def test_from_env_timeout_custom(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.setenv("RAG_TIMEOUT", "300")
-    c = OpenAICompatibleClient.from_env()
-    assert c.timeout == 300.0
-
-
-def test_from_env_timeout_invalid_falls_back(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.setenv("RAG_TIMEOUT", "abc")
-    c = OpenAICompatibleClient.from_env()
-    assert c.timeout == 1800.0
-
-
-def test_from_env_max_tokens_default(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.delenv("RAG_MAX_TOKENS", raising=False)
-    c = OpenAICompatibleClient.from_env()
-    assert c.max_tokens == 8192
-
-
-def test_from_env_max_tokens_custom(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.setenv("RAG_MAX_TOKENS", "512")
-    c = OpenAICompatibleClient.from_env()
-    assert c.max_tokens == 512
-
-
-def test_from_env_max_tokens_invalid_falls_back(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.setenv("RAG_MAX_TOKENS", "lots")
-    c = OpenAICompatibleClient.from_env()
-    assert c.max_tokens == 8192
-
-
-def test_from_env_no_think_default_true(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.delenv("RAG_NO_THINK", raising=False)
-    c = OpenAICompatibleClient.from_env()
-    assert c.no_think is True
-
-
-def test_from_env_no_think_disabled(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "k")
-    monkeypatch.setenv("RAG_NO_THINK", "0")
-    c = OpenAICompatibleClient.from_env()
-    assert c.no_think is False
-
-
-class _FakeNativeResponse:
-    def __init__(self, data, error=None):
-        self._data = data
+class StubCompletions:
+    def __init__(self, content: str = "{}", error: Exception | None = None):
+        self.calls: list[dict] = []
+        self._content = content
         self._error = error
 
-    def raise_for_status(self):
-        if self._error:
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        if self._error is not None:
             raise self._error
-        return None
-
-    def json(self):
-        return self._data
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self._content))])
 
 
-def test_complete_uses_ollama_native_with_think_false(monkeypatch):
-    captured = {}
+class StubSDK:
+    def __init__(self, content: str = "{}", error: Exception | None = None):
+        self.completions = StubCompletions(content=content, error=error)
+        self.chat = SimpleNamespace(completions=self.completions)
 
-    def fake_post(url, json=None, timeout=None):
-        captured["url"] = url
-        captured["payload"] = json
-        captured["timeout"] = timeout
-        return _FakeNativeResponse({"message": {"role": "assistant", "content": "hello"}})
 
-    monkeypatch.setattr(llm_module.httpx, "post", fake_post)
-    client = OpenAICompatibleClient(api_key="test", base_url="http://localhost:11434/v1", model="qwen3.5:4b")
-    messages = [{"role": "system", "content": "sys"}, {"role": "user", "content": "hi"}]
+def test_complete_passes_model_and_messages(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    stub = StubSDK(content="hello")
+    client = OpenAICompatibleClient(client=stub)
+    messages = [{"role": "user", "content": "hi"}]
+
     assert client.complete(messages) == "hello"
-    assert captured["url"] == "http://localhost:11434/api/chat"
-    payload = captured["payload"]
-    assert payload["model"] == "qwen3.5:4b"
-    assert payload["messages"] == messages
-    assert payload["think"] is False
-    assert payload["stream"] is False
-    assert payload["format"] == "json"
-    assert payload["options"] == {"temperature": 0, "num_predict": 8192}
+    call = stub.completions.calls[0]
+    assert call["model"] == "gpt-test"
+    assert call["messages"] == messages
 
 
-def test_complete_native_omits_format_when_json_mode_off(monkeypatch):
-    captured = {}
-
-    def fake_post(url, json=None, timeout=None):
-        captured["payload"] = json
-        return _FakeNativeResponse({"message": {"content": "ok"}})
-
-    monkeypatch.setattr(llm_module.httpx, "post", fake_post)
+def test_explicit_arguments_override_env(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-env")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://env.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "env-model")
     client = OpenAICompatibleClient(
-        api_key="test", base_url="http://localhost:11434/v1", model="m", json_mode=False
+        client=StubSDK(), api_key="sk-explicit",
+        base_url="https://explicit.test/v1", model="explicit-model",
     )
+
+    assert client.api_key == "sk-explicit"
+    assert client.base_url == "https://explicit.test/v1"
+    assert client.model == "explicit-model"
+
+
+def test_base_url_falls_back_to_openai_default(monkeypatch):
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+
+    assert OpenAICompatibleClient(client=StubSDK()).base_url == "https://api.openai.com/v1"
+
+
+def test_missing_api_key_raises_before_request(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    stub = StubSDK()
+
+    with pytest.raises(LLMTransportError, match="OPENAI_API_KEY"):
+        OpenAICompatibleClient(client=stub).complete([{"role": "user", "content": "hi"}])
+    assert stub.completions.calls == []
+
+
+def test_missing_model_raises_before_request(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("RAG_MODEL", raising=False)
+    stub = StubSDK()
+
+    with pytest.raises(LLMTransportError, match="RAG_MODEL"):
+        OpenAICompatibleClient(client=stub).complete([{"role": "user", "content": "hi"}])
+    assert stub.completions.calls == []
+
+
+def test_sdk_transport_error_is_wrapped(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    cause = openai.APIConnectionError(request=httpx.Request("POST", "https://example.test/v1"))
+    stub = StubSDK(error=cause)
+
+    with pytest.raises(LLMTransportError, match="Connection error") as excinfo:
+        OpenAICompatibleClient(client=stub).complete([{"role": "user", "content": "hi"}])
+    assert excinfo.value.__cause__ is cause
+
+
+def test_temperature_and_response_format_pass_through(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    stub = StubSDK()
+    client = OpenAICompatibleClient(client=stub)
+
     client.complete([{"role": "user", "content": "hi"}])
-    assert "format" not in captured["payload"]
+    client.complete([{"role": "user", "content": "hi"}], temperature=0.7,
+                    response_format={"type": "json_object"})
+
+    default_call, explicit_call = stub.completions.calls
+    assert default_call["temperature"] == 0.0
+    assert "response_format" not in default_call
+    assert explicit_call["temperature"] == 0.7
+    assert explicit_call["response_format"] == {"type": "json_object"}
 
 
-def test_complete_openai_path_when_no_think_disabled(monkeypatch):
-    def fail_post(*args, **kwargs):
-        raise AssertionError("native path must not be used")
+def test_response_format_omitted_when_not_requested(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    stub = StubSDK()
 
-    monkeypatch.setattr(llm_module.httpx, "post", fail_post)
-    create = _FakeCreate(response=_FakeResponse())
-    client = OpenAICompatibleClient(api_key="test", base_url="http://localhost:11434/v1", model="m")
-    client.no_think = False
-    client._client = _FakeOpenAI(create)
+    OpenAICompatibleClient(client=stub).complete([{"role": "user", "content": "hi"}])
+
+    assert "response_format" not in stub.completions.calls[0]
+
+
+def test_production_client_builds_openai_sdk_from_env(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    stub = StubSDK(content="built")
+    seen: list[dict] = []
+
+    def factory(**kwargs):
+        seen.append(kwargs)
+        return stub
+
+    monkeypatch.setattr(llm.openai, "OpenAI", factory)
+    client = OpenAICompatibleClient()
+
+    assert client.complete([{"role": "user", "content": "one"}]) == "built"
+    assert client.complete([{"role": "user", "content": "two"}]) == "built"
+    assert seen == [
+        {"api_key": "sk-test", "base_url": "https://example.test/v1", "timeout": 600.0}
+    ]
+    assert stub.completions.calls[0]["model"] == "gpt-test"
+
+
+def test_timeout_defaults_to_600s_when_env_unset(monkeypatch):
+    monkeypatch.delenv("OPENAI_TIMEOUT_S", raising=False)
+
+    assert OpenAICompatibleClient().timeout_s == 600.0
+
+
+def test_timeout_env_override(monkeypatch):
+    monkeypatch.setenv("OPENAI_TIMEOUT_S", "1800")
+
+    assert OpenAICompatibleClient().timeout_s == 1800.0
+
+
+def test_timeout_explicit_argument_overrides_env(monkeypatch):
+    monkeypatch.setenv("OPENAI_TIMEOUT_S", "1800")
+
+    assert OpenAICompatibleClient(timeout_s=42.0).timeout_s == 42.0
+
+
+def test_timeout_invalid_env_falls_back_to_default(monkeypatch):
+    monkeypatch.setenv("OPENAI_TIMEOUT_S", "not-a-number")
+
+    assert OpenAICompatibleClient().timeout_s == 600.0
+
+
+def test_sdk_timeout_env_is_passed_to_the_openai_sdk(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    monkeypatch.setenv("OPENAI_TIMEOUT_S", "1800")
+    seen: list[dict] = []
+
+    def factory(**kwargs):
+        seen.append(kwargs)
+        return StubSDK(content="ok")
+
+    monkeypatch.setattr(llm.openai, "OpenAI", factory)
+    client = OpenAICompatibleClient()
+
+    assert client.complete([{"role": "user", "content": "hi"}]) == "ok"
+    assert seen == [
+        {"api_key": "sk-test", "base_url": "https://example.test/v1", "timeout": 1800.0}
+    ]
+
+
+def test_session_header_env_adds_default_headers(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://go.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "m")
+    monkeypatch.setenv("OPENAI_SESSION_ID", "internai-w8")
+    seen: list[dict] = []
+
+    def factory(**kwargs):
+        seen.append(kwargs)
+        return StubSDK(content="ok")
+
+    monkeypatch.setattr(llm.openai, "OpenAI", factory)
+    client = OpenAICompatibleClient()
+
+    assert client.complete([{"role": "user", "content": "hi"}]) == "ok"
+    assert seen == [
+        {
+            "api_key": "sk-test",
+            "base_url": "https://go.test/v1",
+            "timeout": 600.0,
+            "default_headers": {"x-opencode-session": "internai-w8"},
+        }
+    ]
+
+
+def test_session_header_explicit_argument_overrides_env(monkeypatch):
+    monkeypatch.setenv("OPENAI_SESSION_ID", "from-env")
+    client = OpenAICompatibleClient(session_id="explicit")
+    assert client.session_id == "explicit"
+
+
+def test_no_session_env_keeps_sdk_kwargs_clean(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("RAG_MODEL", "gpt-test")
+    monkeypatch.delenv("OPENAI_SESSION_ID", raising=False)
+    seen: list[dict] = []
+
+    def factory(**kwargs):
+        seen.append(kwargs)
+        return StubSDK(content="ok")
+
+    monkeypatch.setattr(llm.openai, "OpenAI", factory)
+    client = OpenAICompatibleClient()
+
     client.complete([{"role": "user", "content": "hi"}])
-    assert create.kwargs["messages"] == [{"role": "user", "content": "hi"}]
 
-
-def test_complete_openai_path_when_not_ollama(monkeypatch):
-    def fail_post(*args, **kwargs):
-        raise AssertionError("native path must not be used")
-
-    monkeypatch.setattr(llm_module.httpx, "post", fail_post)
-    create = _FakeCreate(response=_FakeResponse())
-    client = _client(create)
-    client.complete([{"role": "system", "content": "s"}, {"role": "user", "content": "hi"}])
-    assert create.kwargs["messages"][0]["content"].endswith("/no_think")
-
-
-def test_complete_native_empty_content_raises(monkeypatch):
-    monkeypatch.setattr(
-        llm_module.httpx,
-        "post",
-        lambda url, json=None, timeout=None: _FakeNativeResponse({"message": {"content": ""}}),
-    )
-    client = OpenAICompatibleClient(api_key="test", base_url="http://localhost:11434/v1", model="m")
-    with pytest.raises(AnswerGenerationError):
-        client.complete([{"role": "user", "content": "hi"}])
-
-
-def test_complete_native_transport_error_wrapped(monkeypatch):
-    def fake_post(url, json=None, timeout=None):
-        raise llm_module.httpx.ConnectError("boom")
-
-    monkeypatch.setattr(llm_module.httpx, "post", fake_post)
-    client = OpenAICompatibleClient(api_key="test", base_url="http://localhost:11434/v1", model="m")
-    with pytest.raises(AnswerGenerationError, match="LLM request failed"):
-        client.complete([{"role": "user", "content": "hi"}])
+    assert seen == [
+        {"api_key": "sk-test", "base_url": "https://example.test/v1", "timeout": 600.0}
+    ]

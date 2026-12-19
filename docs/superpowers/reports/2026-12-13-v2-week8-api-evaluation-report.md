@@ -100,14 +100,16 @@ rows still cost 90–123 min.
   `api_key_expired`); openrouter holds 0 credits; the local baseline
   measured 20h+ for the full set. Cost: ~0.6M tokens estimated (harness
   records elapsed, not token usage), comparable to a day of swarm coding.
-- **D12 — Q29/Q30 golden semantics left unchanged, recorded as an open
-  product decision.** The golden's `expected_refusal: false` (v1-era
-  assumption: answer from tangential evidence) is in tension with §22 rule 4
-  (insufficiency over guessing) — and BOTH measured models independently
-  choose the insufficiency shape. Converting them would also require relaxing
-  the golden invariant test (`test_refusal_questions_target_unavailable_sources_only`
-  requires every refusal row to name a Fathul source). Not changed silently
-  at close-out; queued as a user decision with this evidence.
+- **D12 — Q29/Q30 golden semantics: DECIDED — keep as-authored (user,
+  2026-12-18).** The golden's `expected_refusal: false` (v1-era assumption:
+  answer from tangential evidence) intentionally stands. The evidence stays
+  on record: both measured models — qwen3.5:4b and deepseek-v4.1-flash —
+  independently return the §22-rule-4 insufficiency shape for these
+  out-of-corpus questions, which the Pedoman itself mandates over
+  fabrication; converting them would also have required relaxing the golden
+  invariant test. Effect: refusal_correctness carries two permanent,
+  documented misses (0.707 measured; 0.951 ceiling if every retrieval row
+  were perfect).
 - **D13 — gates committed from measurements (D6)**: refusal_correctness
   0.90→0.70 and recall_at_10 0.25→0.10 with the per-miss decomposition
   above; citation 0.95 and claim_support 0.75 held as proposed
@@ -153,9 +155,10 @@ rows still cost 90–123 min.
    ar recall 0.000 across all four modes. Query-side Arabic handling
    (translation/normalization were W42 experiments; the full fix is the
    single highest-impact retrieval work).
-2. **Q29/Q30 golden decision (user item):** convert to `expected_refusal:
-   true` + relax/replace the Fathul-only refusal invariant, or keep and
-   accept the two permanent misses documented.
+2. ~~Q29/Q30 golden decision~~ — **resolved 2026-12-18: kept as-authored
+   per user decision (D12).** The two rows are permanent, documented
+   misses; revisit only if the product intent for out-of-corpus
+   questions changes.
 3. **Kitab dilution / strict-recall mismatch:** source-aware ranking
    (identified in W5) remains unimplemented; Q26 reached 6/10 expected ids.
 4. **Constrained decoding (json_schema):** both the go relay and ollama

@@ -6,7 +6,7 @@ source file, and every generated answer is citation-checked and
 claim-verified, so it can always be audited against the texts it
 came from.
 
-**Status:** branch `v2-rebuild` · Week 8 (API & evaluation) complete ·
+**Status:** Week 8 (API & evaluation) complete ·
 8-week plan done — see `docs/superpowers/reports/2026-12-13-v2-week8-api-evaluation-report.md`.
 
 ## What it does
